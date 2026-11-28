@@ -528,10 +528,18 @@ class CCF_API_Form_Controller extends WP_REST_Controller {
 		);
 
 		if ( ! empty( $data['id'] ) ) {
-			$args['ID'] = (int) $data['id'];
+			// Only ever overwrite an existing form the current user may edit.
+			$existing = get_post( (int) $data['id'] );
+
+			if ( empty( $existing ) || 'ccf_form' !== $existing->post_type || ! current_user_can( 'edit_post', $existing->ID ) ) {
+				return new WP_Error( 'rest_forbidden', __( 'You do not have permission.', 'custom-contact-forms' ), array( 'status' => 403 ) );
+			}
+
+			$args['ID']          = $existing->ID;
+			$args['post_author'] = $existing->post_author;
 		}
 
-		$result = wp_insert_post( $args );
+		$result = wp_insert_post( $args, true );
 
 		if ( ! is_wp_error( $result ) ) {
 			$fields = isset( $data['fields'] ) ? $data['fields'] : array();
@@ -811,6 +819,9 @@ class CCF_API_Form_Controller extends WP_REST_Controller {
 			return new WP_Error( 'cant-create', __( 'Could not create form', 'custom-contact-forms' ), array( 'status' => 400 ) );
 		}
 
+		// Creating never updates: ignore any ID sent with a new form.
+		unset( $item['id'], $item['ID'] );
+
 		$item_id = $this->_create_item( $item );
 
 		if ( is_wp_error( $item_id ) ) {
@@ -1037,8 +1048,27 @@ class CCF_API_Form_Controller extends WP_REST_Controller {
 			return new WP_Error( 'rest_forbidden', __( 'You must be logged in.', 'custom-contact-forms' ), array( 'status' => 401 ) );
 		}
 
-		$post_id = (int) $request['id'];
-		if ( $post_id && ! current_user_can( 'edit_post', $post_id ) ) {
+		return $this->can_use_post( (int) $request['id'], 'edit_post', 'ccf_form' );
+	}
+
+	/**
+	 * Allow a request only for an existing post of the expected type that the
+	 * current user has the given capability for.
+	 *
+	 * @param int          $post_id    Post ID from the route.
+	 * @param string       $capability Meta capability, e.g. edit_post.
+	 * @param string|array $types      Allowed post type(s).
+	 * @since  7.22.0
+	 * @return true|WP_Error
+	 */
+	private function can_use_post( $post_id, $capability, $types ) {
+		$post_id = (int) $post_id;
+
+		if ( $post_id <= 0 || ! in_array( get_post_type( $post_id ), (array) $types, true ) ) {
+			return new WP_Error( 'rest_forbidden', __( 'You do not have permission.', 'custom-contact-forms' ), array( 'status' => 403 ) );
+		}
+
+		if ( ! current_user_can( $capability, $post_id ) ) {
 			return new WP_Error( 'rest_forbidden', __( 'You do not have permission.', 'custom-contact-forms' ), array( 'status' => 403 ) );
 		}
 
@@ -1069,11 +1099,7 @@ class CCF_API_Form_Controller extends WP_REST_Controller {
 	 * @return WP_Error|bool
 	 */
 	public function update_item_permissions_check( $request ) {
-		$post_id = (int) $request['id'];
-		if ( ! current_user_can( 'edit_post', $post_id ) ) {
-			return new WP_Error( 'rest_forbidden', __( 'You do not have permission.', 'custom-contact-forms' ), array( 'status' => 403 ) );
-		}
-		return true;
+		return $this->can_use_post( (int) $request['id'], 'edit_post', 'ccf_form' );
 	}
 
 	/**
@@ -1085,11 +1111,7 @@ class CCF_API_Form_Controller extends WP_REST_Controller {
 	 * @return WP_Error|bool
 	 */
 	public function delete_item_permissions_check( $request ) {
-		$post_id = (int) $request['id'];
-		if ( ! current_user_can( 'delete_post', $post_id ) ) {
-			return new WP_Error( 'rest_forbidden', __( 'You do not have permission.', 'custom-contact-forms' ), array( 'status' => 403 ) );
-		}
-		return true;
+		return $this->can_use_post( (int) $request['id'], 'delete_post', array( 'ccf_form', 'ccf_submission' ) );
 	}
 
 	/**

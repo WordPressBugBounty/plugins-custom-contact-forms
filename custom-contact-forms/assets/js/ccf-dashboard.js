@@ -1,6 +1,6 @@
 /**
- * Forms dashboard: stat cards, entries and views chart, per-form table and
- * date range controls. The chart is drawn as SVG with no external library.
+ * Forms dashboard: stat cards, entries and views chart, per-form table,
+ * form insights (7.22.0), the Possible leads box and date range controls. The chart is drawn as SVG with no external library.
  *
  * @package Custom_Contact_Forms
  * @since 7.17.0
@@ -64,7 +64,9 @@
 			views: fmt( totals.views ),
 			conversion: null === totals.conversion ? i18n.noViews : totals.conversion + '%',
 			spam: fmt( totals.spam ),
-			forms: fmt( totals.forms )
+			forms: fmt( totals.forms ),
+			starts: fmt( totals.starts || 0 ),
+			left: fmt( totals.left || 0 )
 		};
 
 		var cards = root.querySelectorAll( '.ccf-dash-card' );
@@ -242,7 +244,7 @@
 		if ( ! report.forms.length ) {
 			var row = body.insertRow();
 			var cell = row.insertCell();
-			cell.colSpan = 5;
+			cell.colSpan = 7;
 			cell.className = 'ccf-dash-empty';
 			cell.textContent = i18n.noForms;
 			return;
@@ -276,6 +278,14 @@
 			views.className = 'num';
 			views.textContent = fmt( form.views );
 
+			var starts = tr.insertCell();
+			starts.className = 'num';
+			starts.textContent = fmt( form.starts || 0 );
+
+			var left = tr.insertCell();
+			left.className = 'num';
+			left.textContent = fmt( form.left || 0 );
+
 			var conversion = tr.insertCell();
 			conversion.className = 'num';
 			conversion.textContent = null === form.conversion ? i18n.noViews : form.conversion + '%';
@@ -285,10 +295,152 @@
 		} );
 	}
 
+	/* Insights (7.22.0) ------------------------------------------------- */
+
+	var picker = root.querySelector( '.ccf-dash-insights-form' );
+	var pickedForm = 0;
+
+	function fillList( list, items, empty ) {
+		list.innerHTML = '';
+
+		if ( ! items.length ) {
+			var none = document.createElement( 'li' );
+			none.className = 'ccf-dash-empty';
+			none.textContent = empty;
+			list.appendChild( none );
+			return;
+		}
+
+		var top = Math.max.apply( null, items.map( function( item ) {
+			return item.count;
+		} ).concat( [ 1 ] ) );
+
+		items.forEach( function( item ) {
+			var li = document.createElement( 'li' );
+			var name = document.createElement( 'span' );
+			var count = document.createElement( 'span' );
+			var bar = document.createElement( 'span' );
+
+			name.className = 'ccf-dash-list-name';
+			name.textContent = item.label;
+			count.className = 'ccf-dash-list-count';
+			count.textContent = fmt( item.count );
+			bar.className = 'ccf-dash-list-bar';
+			bar.style.width = Math.round( item.count / top * 100 ) + '%';
+
+			li.appendChild( bar );
+			li.appendChild( name );
+			li.appendChild( count );
+			list.appendChild( li );
+		} );
+	}
+
+	function toItems( map, labels ) {
+		return Object.keys( map || {} ).map( function( key ) {
+			var label = key;
+
+			if ( labels && labels[ key ] ) {
+				label = labels[ key ];
+			} else if ( 'Direct' === key ) {
+				label = i18n.direct;
+			} else if ( 'other' === key ) {
+				label = i18n.other;
+			}
+
+			return { label: label, count: map[ key ] };
+		} ).sort( function( a, b ) {
+			return b.count - a.count;
+		} );
+	}
+
+	function renderInsights( report ) {
+		if ( ! picker ) {
+			return;
+		}
+
+		var forms = report.forms.slice().sort( function( a, b ) {
+			return ( b.starts || 0 ) - ( a.starts || 0 );
+		} );
+
+		if ( ! pickedForm || ! forms.some( function( f ) { return f.id === pickedForm; } ) ) {
+			pickedForm = forms.length ? forms[0].id : 0;
+		}
+
+		picker.innerHTML = '';
+		forms.forEach( function( form ) {
+			var option = document.createElement( 'option' );
+			option.value = form.id;
+			option.textContent = form.title;
+			option.selected = form.id === pickedForm;
+			picker.appendChild( option );
+		} );
+
+		var form = forms.filter( function( f ) {
+			return f.id === pickedForm;
+		} )[0];
+
+		var sources = root.querySelector( '.ccf-dash-sources' );
+		var devices = root.querySelector( '.ccf-dash-devices' );
+		var quits = root.querySelector( '.ccf-dash-quits' );
+
+		if ( ! form ) {
+			fillList( sources, [], i18n.noForms );
+			fillList( devices, [], i18n.noForms );
+			fillList( quits, [], i18n.noForms );
+			return;
+		}
+
+		fillList( sources, toItems( form.sources ), i18n.noData );
+		fillList( devices, toItems( form.devices, i18n.devices ), i18n.noData );
+		fillList( quits, ( form.quit_fields || [] ).map( function( q ) {
+			return { label: q.label, count: q.count };
+		} ), form.starts ? i18n.noQuits : i18n.noData );
+	}
+
+	if ( picker ) {
+		picker.addEventListener( 'change', function() {
+			pickedForm = parseInt( picker.value, 10 ) || 0;
+			renderInsights( lastReport );
+		} );
+	}
+
+	/* Possible leads box (7.22.0) --------------------------------------- */
+
+	function renderLeads( report ) {
+		var box = root.querySelector( '.ccf-dash-leads' );
+		var leads = data.leads;
+
+		if ( ! box || ! leads ) {
+			return;
+		}
+
+		var left = report.totals.left || 0;
+		var countText = 0 === left ? i18n.leftNone : ( 1 === left ? i18n.leftOne : sprintf( i18n.leftSome, fmt( left ) ) );
+
+		box.querySelector( '.ccf-dash-leads-title' ).textContent = leads.title;
+		box.querySelector( '.ccf-dash-leads-badge' ).style.display = leads.pro ? 'none' : '';
+		box.querySelector( '.ccf-dash-leads-count' ).textContent = leads.count_text ? leads.count_text : countText;
+		box.querySelector( '.ccf-dash-leads-text' ).textContent = leads.text;
+		box.classList.toggle( 'has-left', left > 0 );
+
+		var cta = box.querySelector( '.ccf-dash-leads-cta' );
+		cta.textContent = leads.cta;
+		cta.href = leads.url;
+
+		if ( leads.pro ) {
+			cta.removeAttribute( 'target' );
+		} else {
+			cta.target = '_blank';
+			cta.rel = 'noopener';
+		}
+	}
+
 	function render( report ) {
 		renderCards( report );
 		renderChart( report );
 		renderTable( report );
+		renderInsights( report );
+		renderLeads( report );
 		lastReport = report;
 	}
 

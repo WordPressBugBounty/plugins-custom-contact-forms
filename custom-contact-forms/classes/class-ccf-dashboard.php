@@ -116,9 +116,58 @@ class CCF_Dashboard {
 					'tipEntries'   => __( '%1$s entries on %2$s', 'custom-contact-forms' ),
 					/* translators: %s: number of views */
 					'tipViews'     => __( '%s views', 'custom-contact-forms' ),
+					'noData'       => __( 'Nothing counted yet for this form in this period.', 'custom-contact-forms' ),
+					'devices'      => array(
+						'mobile'  => __( 'Phone', 'custom-contact-forms' ),
+						'tablet'  => __( 'Tablet', 'custom-contact-forms' ),
+						'desktop' => __( 'Computer', 'custom-contact-forms' ),
+					),
+					'direct'       => __( 'Direct or unknown', 'custom-contact-forms' ),
+					'other'        => __( 'Other sites', 'custom-contact-forms' ),
+					'noQuits'      => __( 'Nobody has left this form partway yet.', 'custom-contact-forms' ),
+					/* translators: %s: number of people */
+					'leftSome'     => __( '%s people started a form and left without sending in this period.', 'custom-contact-forms' ),
+					'leftOne'      => __( '1 person started a form and left without sending in this period.', 'custom-contact-forms' ),
+					'leftNone'     => __( 'When someone starts one of your forms and leaves without sending, the count shows up here.', 'custom-contact-forms' ),
 				),
+				'leads'   => $this->leads_box(),
 			)
 		);
+	}
+
+	/**
+	 * The Possible leads box. Free shows the count and what Pro adds; Custom
+	 * Contact Forms Pro replaces it with its own list (7.22.0).
+	 *
+	 * @return array
+	 */
+	private function leads_box() {
+		$saved = class_exists( 'CCF_Leads' ) ? CCF_Leads::open_count() : 0;
+
+		$box = array(
+			'pro'   => false,
+			'title' => __( 'Possible leads', 'custom-contact-forms' ),
+			'text'  => __( 'Custom Contact Forms Pro shows who they are, with their email and everything they typed, and emails you about new ones so you can follow up.', 'custom-contact-forms' ),
+			'cta'   => __( 'See who they are with Pro', 'custom-contact-forms' ),
+			'url'   => ccf_pro_url( 'dashboard-leads', '/pricing/' ),
+		);
+
+		if ( $saved > 0 ) {
+			$box['count_text'] = sprintf(
+				/* translators: %s: number of people */
+				_n( '%s person typed their email into a form and left without sending. They are saved on your site.', '%s people typed their email into a form and left without sending. They are saved on your site.', $saved, 'custom-contact-forms' ),
+				number_format_i18n( $saved )
+			);
+		}
+
+		/**
+		 * Filters the Possible leads box on the Forms dashboard.
+		 *
+		 * @since 7.22.0
+		 * @param array $box pro (bool), title, text, cta, url, and optionally
+		 *                   open (number of leads waiting).
+		 */
+		return apply_filters( 'ccf_dashboard_leads_box', $box );
 	}
 
 	/**
@@ -251,9 +300,10 @@ class CCF_Dashboard {
 			array(
 				'entries'    => __( 'Entries', 'custom-contact-forms' ),
 				'views'      => __( 'Form views', 'custom-contact-forms' ),
+				'starts'     => __( 'Started a form', 'custom-contact-forms' ),
+				'left'       => __( 'Left without sending', 'custom-contact-forms' ),
 				'conversion' => __( 'Conversion rate', 'custom-contact-forms' ),
 				'spam'       => __( 'Spam blocked', 'custom-contact-forms' ),
-				'forms'      => __( 'Active forms', 'custom-contact-forms' ),
 			)
 		);
 		?>
@@ -307,6 +357,13 @@ class CCF_Dashboard {
 				</div>
 
 				<div class="ccf-dash-side">
+				<div class="ccf-dash-panel ccf-dash-leads">
+					<h2><span class="ccf-dash-leads-title"></span> <span class="ccf-dash-pro ccf-dash-leads-badge"><?php esc_html_e( 'Pro', 'custom-contact-forms' ); ?></span></h2>
+					<p class="ccf-dash-leads-count"></p>
+					<p class="ccf-dash-leads-text"></p>
+					<a class="button button-primary ccf-dash-leads-cta" href="#"></a>
+				</div>
+
 				<div class="ccf-dash-panel ccf-dash-steps">
 					<h2><?php esc_html_e( 'Next steps', 'custom-contact-forms' ); ?></h2>
 					<?php if ( empty( $steps ) ) : ?>
@@ -362,6 +419,8 @@ class CCF_Dashboard {
 								<th scope="col"><?php esc_html_e( 'Form', 'custom-contact-forms' ); ?></th>
 								<th scope="col" class="num"><?php esc_html_e( 'Entries', 'custom-contact-forms' ); ?></th>
 								<th scope="col" class="num"><?php esc_html_e( 'Views', 'custom-contact-forms' ); ?></th>
+								<th scope="col" class="num"><?php esc_html_e( 'Started', 'custom-contact-forms' ); ?></th>
+								<th scope="col" class="num"><?php esc_html_e( 'Left', 'custom-contact-forms' ); ?></th>
 								<th scope="col" class="num"><?php esc_html_e( 'Conversion', 'custom-contact-forms' ); ?></th>
 								<th scope="col"><?php esc_html_e( 'Last entry', 'custom-contact-forms' ); ?></th>
 							</tr>
@@ -369,6 +428,31 @@ class CCF_Dashboard {
 						<tbody></tbody>
 					</table>
 				</div>
+			</div>
+
+			<div class="ccf-dash-panel ccf-dash-insights">
+				<div class="ccf-dash-panel-head">
+					<h2><?php esc_html_e( 'Form insights', 'custom-contact-forms' ); ?></h2>
+					<label class="ccf-dash-insights-pick">
+						<span class="screen-reader-text"><?php esc_html_e( 'Form', 'custom-contact-forms' ); ?></span>
+						<select class="ccf-dash-insights-form"></select>
+					</label>
+				</div>
+				<div class="ccf-dash-insights-grid">
+					<div>
+						<h3><?php esc_html_e( 'Where visitors come from', 'custom-contact-forms' ); ?></h3>
+						<ul class="ccf-dash-list ccf-dash-sources"></ul>
+					</div>
+					<div>
+						<h3><?php esc_html_e( 'Devices', 'custom-contact-forms' ); ?></h3>
+						<ul class="ccf-dash-list ccf-dash-devices"></ul>
+					</div>
+					<div>
+						<h3><?php esc_html_e( 'Where people stop', 'custom-contact-forms' ); ?></h3>
+						<ul class="ccf-dash-list ccf-dash-quits"></ul>
+					</div>
+				</div>
+				<p class="ccf-dash-note"><?php esc_html_e( 'Counted from version 7.22 onward, for people who start typing. These insights are anonymous counts with no cookies. People who type their email and leave are saved separately as possible leads (Forms > Settings).', 'custom-contact-forms' ); ?></p>
 			</div>
 
 			<?php do_action( 'ccf_dashboard_after' ); ?>

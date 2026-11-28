@@ -84,6 +84,10 @@ class CCF_Upgrader {
 			return;
 		}
 
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+
 		if ( empty( $_GET['ccf_upgrade'] ) ) {
 			update_option( 'ccf_upgraded_forms', array() );
 			return;

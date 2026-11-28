@@ -59,8 +59,9 @@ class CCF_Email_Summary {
 		return wp_parse_args(
 			is_array( $saved ) ? $saved : array(),
 			array(
-				'enabled'   => true,
-				'recipient' => '',
+				'enabled'    => true,
+				'recipient'  => '',
+				'left_alert' => true,
 			)
 		);
 	}
@@ -149,7 +150,7 @@ class CCF_Email_Summary {
 				return false;
 			}
 
-			if ( 0 === (int) $totals['entries'] + (int) $totals['views'] + (int) $totals['spam'] ) {
+			if ( 0 === (int) $totals['entries'] + (int) $totals['views'] + (int) $totals['spam'] + ( isset( $totals['starts'] ) ? (int) $totals['starts'] : 0 ) ) {
 				return false;
 			}
 		}
@@ -315,6 +316,36 @@ class CCF_Email_Summary {
 			echo esc_html( sprintf( _n( '%s spam submission blocked.', '%s spam submissions blocked.', (int) $totals['spam'], 'custom-contact-forms' ), number_format_i18n( (int) $totals['spam'] ) ) );
 			?>
 		</p>
+		<?php
+		// People who started a form and left without sending (7.22.0).
+		$left = isset( $totals['left'] ) ? (int) $totals['left'] : 0;
+
+		if ( $left > 0 ) :
+			/**
+			 * Filters the "left without sending" line in the weekly summary.
+			 * Custom Contact Forms Pro points it to its Possible leads list.
+			 *
+			 * @since 7.22.0
+			 * @param array $line text, link (link text) and url.
+			 * @param int   $left Number of people who left.
+			 */
+			$leads_line = apply_filters(
+				'ccf_summary_leads_line',
+				$this->leads_line(),
+				$left
+			);
+			?>
+		<p style="font-size:13px;margin:8px 6px 0;padding:10px 12px;border-radius:6px;background:#fcf0f1;color:#1d2327;">
+			<strong>
+			<?php
+			/* translators: %s: number of people */
+			echo esc_html( sprintf( _n( '%s person started a form and left without sending.', '%s people started a form and left without sending.', $left, 'custom-contact-forms' ), number_format_i18n( $left ) ) );
+			?>
+			</strong>
+			<?php echo esc_html( $leads_line['text'] ); ?>
+			<a href="<?php echo esc_url( $leads_line['url'] ); ?>" style="color:<?php echo esc_attr( $accent ); ?>;"><?php echo esc_html( $leads_line['link'] ); ?></a>
+		</p>
+		<?php endif; ?>
 	</td></tr>
 
 	<?php if ( $forms ) : ?>
@@ -401,6 +432,7 @@ class CCF_Email_Summary {
 
 		add_settings_field( 'ccf-summary-enabled', esc_html__( 'Weekly summary email', 'custom-contact-forms' ), array( $this, 'field_enabled' ), 'custom-contact-forms', 'ccf-email-summary' );
 		add_settings_field( 'ccf-summary-recipient', esc_html__( 'Send to', 'custom-contact-forms' ), array( $this, 'field_recipient' ), 'custom-contact-forms', 'ccf-email-summary' );
+		add_settings_field( 'ccf-left-alert', esc_html__( 'People who leave', 'custom-contact-forms' ), array( $this, 'field_left_alert' ), 'custom-contact-forms', 'ccf-email-summary' );
 	}
 
 	public function sanitize_settings( $input ) {
@@ -411,8 +443,9 @@ class CCF_Email_Summary {
 		$email = isset( $input['recipient'] ) ? sanitize_email( $input['recipient'] ) : '';
 
 		return array(
-			'enabled'   => ! empty( $input['enabled'] ),
-			'recipient' => is_email( $email ) ? $email : '',
+			'enabled'    => ! empty( $input['enabled'] ),
+			'recipient'  => is_email( $email ) ? $email : '',
+			'left_alert' => ! empty( $input['left_alert'] ),
 		);
 	}
 
@@ -431,6 +464,46 @@ class CCF_Email_Summary {
 		<p>
 			<a class="button" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=ccf_summary_test' ), 'ccf_summary_test' ) ); ?>"><?php esc_html_e( 'Send me one now', 'custom-contact-forms' ); ?></a>
 		</p>
+		<?php
+	}
+
+	/**
+	 * The free plugin's "left without sending" follow-up text.
+	 *
+	 * @return array text, link, url
+	 */
+	private function leads_line() {
+		$saved = class_exists( 'CCF_Leads' ) ? CCF_Leads::open_count() : 0;
+
+		if ( $saved > 0 ) {
+			return array(
+				'text' => sprintf(
+					/* translators: %s: number of people */
+					_n( '%s person who typed their email is saved on your site. Upgrade to Custom Contact Forms Pro to see who they are and follow up.', '%s people who typed their email are saved on your site. Upgrade to Custom Contact Forms Pro to see who they are and follow up.', $saved, 'custom-contact-forms' ),
+					number_format_i18n( $saved )
+				),
+				'link' => __( 'See who they are', 'custom-contact-forms' ),
+				'url'  => ccf_pro_url( 'weekly-summary-leads', '/pricing/' ),
+			);
+		}
+
+		return array(
+			'text' => __( 'When people type their email before leaving, they are saved on your site, and Custom Contact Forms Pro shows who they are.', 'custom-contact-forms' ),
+			'link' => __( 'See how', 'custom-contact-forms' ),
+			'url'  => ccf_pro_url( 'weekly-summary-leads', '/pricing/' ),
+		);
+	}
+
+	/**
+	 * Checkbox for the "people left your form" email (7.22.0).
+	 */
+	public function field_left_alert() {
+		$settings = $this->settings();
+		?>
+		<label>
+			<input type="checkbox" name="<?php echo esc_attr( self::OPTION ); ?>[left_alert]" value="1" <?php checked( ! empty( $settings['left_alert'] ) ); ?>>
+			<?php esc_html_e( 'Email me when 5 people have started a form and left without sending it (at most once a month)', 'custom-contact-forms' ); ?>
+		</label>
 		<?php
 	}
 

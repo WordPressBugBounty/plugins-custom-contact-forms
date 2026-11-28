@@ -4,7 +4,7 @@ Donate link: https://customformspro.com/
 Tags: contact form, form builder, custom form, spam protection, turnstile
 Requires at least: 5.0
 Tested up to: 7.1
-Stable tag: 7.21.0
+Stable tag: 7.22.0
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -86,6 +86,8 @@ The drag-and-drop builder lives inside the media manager, so there are no separa
 * Import and export forms via WordPress XML
 * Email diagnostics: send test emails and view delivery failure logs
 * Submissions widget on your WordPress dashboard
+* Form insights: starts, people who left without sending, traffic sources, devices and the field where people stop
+* Possible leads: people who type their email and leave are saved on your site for 30 days (shown in Custom Contact Forms Pro)
 * Restrict forms to logged-in users, or pause forms with a custom message
 * Customizable completion text or redirect URL
 * Conditional asset loading: only load scripts where forms appear
@@ -286,6 +288,15 @@ The Custom Contact Forms widget on the WordPress Dashboard and the Forms Dashboa
 
 == Changelog ==
 
+= 7.22.0 =
+* Security: Fixed a permission check on the form create route. A logged-in user with the Author role could overwrite forms, pages or posts they are not allowed to edit. Please update.
+* Security: The form, entry and field routes now check that the item really is a form or an entry, and a logged-in Subscriber can no longer list entries that are not attached to a form.
+* Security: Added a permission check to the link that upgrades forms from very old versions.
+* New: Form insights on Forms > Dashboard. See how many people started each form, how many left without sending, where visitors came from (Google, Facebook, a newsletter and so on), whether they used a phone or a computer, and the field where people stop. Only counts are stored: no cookies, no names and nothing visitors type.
+* New: The weekly summary email shows how many people started a form and left without sending.
+* New: An email when 5 people have started a form and left without sending it, with the field most of them stopped at. At most once a month; turn it off from the email or under Forms > Settings.
+* New: Possible leads. When a visitor types their email into a form and leaves without sending it, what they typed (contact-style fields only) is saved on your site, and removed if they send the form later. Passwords, files, signatures and payment details are never saved. A notice under the form tells visitors, saved leads are deleted after 30 days, and they are included in WordPress's Export and Erase Personal Data tools. Settings are under Forms > Settings. Custom Contact Forms Pro shows who they are.
+
 = 7.21.0 =
 * New: Style presets. Under Form Settings > Form Theme, choose Match my site (uses your theme's fonts, colors and button style), Clean, Rounded or Bold, and optionally pick your own accent color. The Gutenberg block can also set the look for each placement. Existing forms keep their current look.
 * New: Schedule a form to open and close on set dates, and set a maximum number of entries, under Form Settings > Schedule and Entry Limit. You can show how many spots are left and write your own message for before it opens, after it closes and when it is full. The checks also run when a form is submitted, so a page served from a cache can't get past them. Spam does not count toward the limit.
@@ -478,6 +489,9 @@ The Custom Contact Forms widget on the WordPress Dashboard and the Forms Dashboa
 * [current_date_time] notification variable
 
 == Upgrade Notice ==
+
+= 7.22.0 =
+Security fixes for sites with Author or Subscriber accounts, plus form insights: see who starts your forms, who leaves, where they came from and the field where they stop. Please update.
 
 = 7.21.0 =
 Adds style presets, form scheduling and entry limits, automatic entry cleanup (off by default), a login form block, and the Zapier connection. Existing forms keep their look and settings, and webhooks are unchanged.

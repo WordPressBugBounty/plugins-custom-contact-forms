@@ -11,6 +11,14 @@
  *    can edit forms, and by obvious bots, are not counted.
  *  - Spam: daily totals of submissions stopped by the anti-spam checks or
  *    Cloudflare Turnstile.
+ *  - Starts (7.22.0): one count when a visitor first types in a form, with
+ *    the traffic source (Google, Facebook, direct...) and device type.
+ *  - Left without sending (7.22.0): counted when someone who started a form
+ *    switches away or closes the page without sending it, with the field
+ *    they were on, so the dashboard can show where people stop. Taken back
+ *    if they return and carry on. Counts only: no cookies, IDs or anything
+ *    the visitor typed. Stored in their own table so counts arriving at the
+ *    same moment are never lost.
  *
  * All counts stay in this site's database.
  *
@@ -40,11 +48,36 @@ class CCF_Stats {
 	const SPAM_OPTION = 'ccf_spam_daily';
 
 	/**
+	 * Table (without prefix) holding daily start, source, device and drop-off
+	 * counts per form (7.22.0). Each count is one atomic database update, so
+	 * events that arrive at the same moment are never lost.
+	 */
+	const TABLE = 'ccf_form_stats';
+
+	/**
+	 * Version of the table layout.
+	 */
+	const DB_VERSION = '1';
+
+	/**
+	 * Most distinct traffic sources kept per form per day; the rest are
+	 * grouped as "other".
+	 */
+	const MAX_SOURCES = 25;
+
+	/**
 	 * Register hooks.
 	 */
 	public function setup() {
 		add_action( 'wp_ajax_ccf_form_view', array( $this, 'ajax_record_view' ) );
 		add_action( 'wp_ajax_nopriv_ccf_form_view', array( $this, 'ajax_record_view' ) );
+		add_action( 'init', array( __CLASS__, 'maybe_create_table' ) );
+		add_action( 'wp_ajax_ccf_form_start', array( $this, 'ajax_record_start' ) );
+		add_action( 'wp_ajax_nopriv_ccf_form_start', array( $this, 'ajax_record_start' ) );
+		add_action( 'wp_ajax_ccf_form_quit', array( $this, 'ajax_record_quit' ) );
+		add_action( 'wp_ajax_nopriv_ccf_form_quit', array( $this, 'ajax_record_quit' ) );
+		add_action( 'wp_ajax_ccf_form_resume', array( $this, 'ajax_record_resume' ) );
+		add_action( 'wp_ajax_nopriv_ccf_form_resume', array( $this, 'ajax_record_resume' ) );
 	}
 
 	/**
@@ -111,17 +144,404 @@ class CCF_Stats {
 	public function ajax_record_view() {
 		$form_id = isset( $_POST['form_id'] ) ? absint( $_POST['form_id'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing
 
-		if ( is_user_logged_in() && current_user_can( 'edit_posts' ) ) {
-			wp_send_json_success( array( 'counted' => false ) );
-		}
-
-		$agent = isset( $_SERVER['HTTP_USER_AGENT'] ) ? strtolower( sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ) ) : '';
-
-		if ( '' === $agent || preg_match( '/bot|crawl|spider|slurp|preview|headless|lighthouse|pingdom|monitor/', $agent ) ) {
+		if ( $this->skip_visitor() ) {
 			wp_send_json_success( array( 'counted' => false ) );
 		}
 
 		wp_send_json_success( array( 'counted' => self::record_view( $form_id ) ) );
+	}
+
+	/**
+	 * Requests that should not be counted: people who can edit forms, and
+	 * obvious bots.
+	 *
+	 * @return bool
+	 */
+	private function skip_visitor() {
+		if ( is_user_logged_in() && current_user_can( 'edit_posts' ) ) {
+			return true;
+		}
+
+		$agent = isset( $_SERVER['HTTP_USER_AGENT'] ) ? strtolower( sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ) ) : '';
+
+		return '' === $agent || (bool) preg_match( '/bot|crawl|spider|slurp|preview|headless|lighthouse|pingdom|monitor/', $agent );
+	}
+
+	/**
+	 * Whether a form exists and is published.
+	 *
+	 * @param int $form_id Form ID.
+	 * @return bool
+	 */
+	private static function live_form( $form_id ) {
+		return $form_id > 0 && 'ccf_form' === get_post_type( $form_id ) && 'publish' === get_post_status( $form_id );
+	}
+
+	/**
+	 * A readable name for where a visit came from.
+	 *
+	 * @param string $raw Referring host, "utm:..." or "direct".
+	 * @return string
+	 */
+	public static function source_label( $raw ) {
+		$raw = strtolower( trim( (string) $raw ) );
+
+		if ( '' === $raw || 'direct' === $raw ) {
+			return 'Direct';
+		}
+
+		if ( 0 === strpos( $raw, 'utm:' ) ) {
+			$utm = preg_replace( '/[^a-z0-9._ -]/', '', substr( $raw, 4 ) );
+			return '' === $utm ? 'Direct' : substr( $utm, 0, 40 );
+		}
+
+		$host = preg_replace( '/^www\./', '', preg_replace( '/[^a-z0-9.-]/', '', $raw ) );
+
+		$known = array(
+			'/(^|\.)gemini\.google\./'                         => 'Gemini',
+			'/(^|\.)google\./'                                  => 'Google',
+			'/(^|\.)bing\.com$/'                                => 'Bing',
+			'/(^|\.)copilot\.microsoft\.com$/'                 => 'Copilot',
+			'/(^|\.)duckduckgo\.com$/'                          => 'DuckDuckGo',
+			'/(^|\.)yahoo\./'                                   => 'Yahoo',
+			'/(^|\.)(chatgpt\.com|openai\.com)$/'              => 'ChatGPT',
+			'/(^|\.)perplexity\.ai$/'                           => 'Perplexity',
+			'/(^|\.)claude\.ai$/'                               => 'Claude',
+			'/(^|\.)(facebook\.com|fb\.com|fb\.me)$/'          => 'Facebook',
+			'/(^|\.)instagram\.com$/'                           => 'Instagram',
+			'/(^|\.)(t\.co|twitter\.com|x\.com)$/'             => 'X (Twitter)',
+			'/(^|\.)(linkedin\.com|lnkd\.in)$/'                 => 'LinkedIn',
+			'/(^|\.)(youtube\.com|youtu\.be)$/'                 => 'YouTube',
+			'/(^|\.)reddit\.com$/'                              => 'Reddit',
+			'/(^|\.)pinterest\./'                               => 'Pinterest',
+			'/(^|\.)tiktok\.com$/'                              => 'TikTok',
+		);
+
+		foreach ( $known as $pattern => $label ) {
+			if ( preg_match( $pattern, $host ) ) {
+				return $label;
+			}
+		}
+
+		return '' === $host ? 'Direct' : substr( $host, 0, 60 );
+	}
+
+	/**
+	 * Full table name.
+	 *
+	 * @return string
+	 */
+	public static function table() {
+		global $wpdb;
+		return $wpdb->prefix . self::TABLE;
+	}
+
+	/**
+	 * Create the stats table on new installs and after updating.
+	 */
+	public static function maybe_create_table() {
+		if ( self::DB_VERSION === get_option( 'ccf_stats_db' ) ) {
+			return;
+		}
+
+		global $wpdb;
+
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+
+		$table   = self::table();
+		$charset = $wpdb->get_charset_collate();
+
+		dbDelta(
+			"CREATE TABLE {$table} (
+				form_id bigint(20) unsigned NOT NULL,
+				day date NOT NULL,
+				metric varchar(12) NOT NULL,
+				dim varchar(80) NOT NULL DEFAULT '',
+				count int(10) unsigned NOT NULL DEFAULT 0,
+				PRIMARY KEY  (form_id,day,metric,dim),
+				KEY day (day)
+			) {$charset};"
+		);
+
+		update_option( 'ccf_stats_db', self::DB_VERSION, true );
+	}
+
+	/**
+	 * Add one to a count, atomically.
+	 *
+	 * @param int    $form_id Form ID.
+	 * @param string $metric  start, src, dev, quit or quitf.
+	 * @param string $dim     Source, device or field slug.
+	 */
+	private static function bump_count( $form_id, $metric, $dim = '' ) {
+		global $wpdb;
+
+		$table = self::table();
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$wpdb->query(
+			$wpdb->prepare(
+				"INSERT INTO {$table} (form_id, day, metric, dim, count) VALUES (%d, %s, %s, %s, 1) ON DUPLICATE KEY UPDATE count = count + 1",
+				$form_id,
+				self::today(),
+				$metric,
+				$dim
+			)
+		);
+	}
+
+	/**
+	 * Take one from a count, atomically, never below zero.
+	 *
+	 * @param int    $form_id Form ID.
+	 * @param string $metric  Metric.
+	 * @param string $dim     Dimension.
+	 * @return bool Whether a count was taken off.
+	 */
+	private static function drop_count( $form_id, $metric, $dim = '' ) {
+		global $wpdb;
+
+		$table = self::table();
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		return (bool) $wpdb->query(
+			$wpdb->prepare(
+				"UPDATE {$table} SET count = count - 1 WHERE form_id = %d AND day = %s AND metric = %s AND dim = %s AND count > 0",
+				$form_id,
+				self::today(),
+				$metric,
+				$dim
+			)
+		);
+	}
+
+	/**
+	 * Remove counts older than KEEP_DAYS. Runs now and then while counting.
+	 */
+	private static function maybe_prune() {
+		if ( 1 !== wp_rand( 1, 200 ) ) {
+			return;
+		}
+
+		global $wpdb;
+
+		$table = self::table();
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE day < %s", wp_date( 'Y-m-d', time() - self::KEEP_DAYS * DAY_IN_SECONDS ) ) );
+	}
+
+	/**
+	 * Record that someone started filling in a form.
+	 *
+	 * @param int    $form_id Form ID.
+	 * @param string $source  Raw source from the browser.
+	 * @param string $device  mobile, tablet or desktop.
+	 * @return bool
+	 */
+	public static function record_start( $form_id, $source, $device ) {
+		global $wpdb;
+
+		$form_id = (int) $form_id;
+
+		if ( ! self::live_form( $form_id ) ) {
+			return false;
+		}
+
+		self::maybe_create_table();
+
+		$label = self::source_label( $source );
+		$table = self::table();
+
+		// Keep the number of different sources per form and day small.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$known = $wpdb->get_col( $wpdb->prepare( "SELECT dim FROM {$table} WHERE form_id = %d AND day = %s AND metric = 'src'", $form_id, self::today() ) );
+
+		if ( ! in_array( $label, $known, true ) && count( $known ) >= self::MAX_SOURCES ) {
+			$label = 'other';
+		}
+
+		$device = in_array( $device, array( 'mobile', 'tablet', 'desktop' ), true ) ? $device : 'desktop';
+
+		self::bump_count( $form_id, 'start' );
+		self::bump_count( $form_id, 'src', $label );
+		self::bump_count( $form_id, 'dev', $device );
+		self::maybe_prune();
+
+		return true;
+	}
+
+	/**
+	 * Record that someone left a started form, and the field they were on.
+	 *
+	 * @param int    $form_id Form ID.
+	 * @param string $slug    Field slug.
+	 * @return bool
+	 */
+	public static function record_quit( $form_id, $slug ) {
+		$form_id = (int) $form_id;
+
+		if ( ! self::live_form( $form_id ) ) {
+			return false;
+		}
+
+		self::maybe_create_table();
+
+		$slug = sanitize_key( $slug );
+
+		self::bump_count( $form_id, 'quit' );
+
+		if ( '' !== $slug && isset( self::field_labels( $form_id )[ $slug ] ) ) {
+			self::bump_count( $form_id, 'quitf', $slug );
+		}
+
+		return true;
+	}
+
+	/**
+	 * Take back a "left" count when the visitor comes back to the form.
+	 *
+	 * @param int    $form_id Form ID.
+	 * @param string $slug    Field slug sent with the "left" count.
+	 * @return bool
+	 */
+	public static function record_resume( $form_id, $slug ) {
+		$form_id = (int) $form_id;
+
+		if ( ! self::live_form( $form_id ) ) {
+			return false;
+		}
+
+		if ( ! self::drop_count( $form_id, 'quit' ) ) {
+			return false;
+		}
+
+		$slug = sanitize_key( $slug );
+
+		if ( '' !== $slug ) {
+			self::drop_count( $form_id, 'quitf', $slug );
+		}
+
+		return true;
+	}
+
+	/**
+	 * Counts per form for a date range, from the stats table.
+	 *
+	 * @param string $start Y-m-d.
+	 * @param string $end   Y-m-d.
+	 * @return array form_id => metric => dim => count, plus a starts-by-day map.
+	 */
+	private static function counts( $start, $end ) {
+		global $wpdb;
+
+		$out = array( 'forms' => array(), 'starts_by_day' => array() );
+
+		if ( self::DB_VERSION !== get_option( 'ccf_stats_db' ) ) {
+			return $out;
+		}
+
+		$table = self::table();
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT form_id, day, metric, dim, count FROM {$table} WHERE day >= %s AND day <= %s AND count > 0",
+				$start,
+				$end
+			)
+		);
+
+		foreach ( (array) $rows as $row ) {
+			$form_id = (int) $row->form_id;
+			$count   = (int) $row->count;
+
+			if ( ! isset( $out['forms'][ $form_id ][ $row->metric ][ $row->dim ] ) ) {
+				$out['forms'][ $form_id ][ $row->metric ][ $row->dim ] = 0;
+			}
+
+			$out['forms'][ $form_id ][ $row->metric ][ $row->dim ] += $count;
+
+			if ( 'start' === $row->metric ) {
+				$out['starts_by_day'][ $row->day ] = ( isset( $out['starts_by_day'][ $row->day ] ) ? $out['starts_by_day'][ $row->day ] : 0 ) + $count;
+			}
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Field labels of a form, by slug.
+	 *
+	 * @param int $form_id Form ID.
+	 * @return array
+	 */
+	public static function field_labels( $form_id ) {
+		$labels = array();
+		$fields = get_post_meta( (int) $form_id, 'ccf_attached_fields', true );
+
+		foreach ( (array) $fields as $field_id ) {
+			$field_id = is_array( $field_id ) && isset( $field_id['ID'] ) ? $field_id['ID'] : $field_id;
+			$slug     = (string) get_post_meta( (int) $field_id, 'ccf_field_slug', true );
+
+			if ( '' === $slug ) {
+				continue;
+			}
+
+			$label = (string) get_post_meta( (int) $field_id, 'ccf_field_label', true );
+			$labels[ sanitize_key( $slug ) ] = '' !== $label ? $label : $slug;
+		}
+
+		return $labels;
+	}
+
+	/**
+	 * Browser request when someone starts a form. No nonce, like views.
+	 */
+	public function ajax_record_start() {
+		// phpcs:disable WordPress.Security.NonceVerification.Missing
+		$form_id = isset( $_POST['form_id'] ) ? absint( $_POST['form_id'] ) : 0;
+		$source  = isset( $_POST['source'] ) ? sanitize_text_field( wp_unslash( $_POST['source'] ) ) : '';
+		$device  = isset( $_POST['device'] ) ? sanitize_key( wp_unslash( $_POST['device'] ) ) : '';
+		// phpcs:enable
+
+		if ( $this->skip_visitor() ) {
+			wp_send_json_success( array( 'counted' => false ) );
+		}
+
+		wp_send_json_success( array( 'counted' => self::record_start( $form_id, substr( $source, 0, 120 ), $device ) ) );
+	}
+
+	/**
+	 * Browser request when someone comes back to a form they had left.
+	 */
+	public function ajax_record_resume() {
+		// phpcs:disable WordPress.Security.NonceVerification.Missing
+		$form_id = isset( $_POST['form_id'] ) ? absint( $_POST['form_id'] ) : 0;
+		$field   = isset( $_POST['field'] ) ? sanitize_key( wp_unslash( $_POST['field'] ) ) : '';
+		// phpcs:enable
+
+		if ( $this->skip_visitor() ) {
+			wp_send_json_success( array( 'counted' => false ) );
+		}
+
+		wp_send_json_success( array( 'counted' => self::record_resume( $form_id, $field ) ) );
+	}
+
+	/**
+	 * Browser request when someone leaves a started form.
+	 */
+	public function ajax_record_quit() {
+		// phpcs:disable WordPress.Security.NonceVerification.Missing
+		$form_id = isset( $_POST['form_id'] ) ? absint( $_POST['form_id'] ) : 0;
+		$field   = isset( $_POST['field'] ) ? sanitize_key( wp_unslash( $_POST['field'] ) ) : '';
+		// phpcs:enable
+
+		if ( $this->skip_visitor() ) {
+			wp_send_json_success( array( 'counted' => false ) );
+		}
+
+		wp_send_json_success( array( 'counted' => self::record_quit( $form_id, $field ) ) );
 	}
 
 	/**
@@ -193,6 +613,16 @@ class CCF_Stats {
 
 		$entries_by_day  = $zero;
 		$entries_by_form = array();
+		$counts          = self::counts( $start, $end );
+		$starts_by_day   = $zero;
+		$total_starts    = 0;
+		$total_left      = 0;
+
+		foreach ( $counts['starts_by_day'] as $day => $count ) {
+			if ( isset( $starts_by_day[ $day ] ) ) {
+				$starts_by_day[ $day ] += $count;
+			}
+		}
 
 		foreach ( (array) $rows as $row ) {
 			if ( isset( $entries_by_day[ $row->day ] ) ) {
@@ -236,7 +666,36 @@ class CCF_Stats {
 
 			$entries = isset( $entries_by_form[ $form->ID ] ) ? $entries_by_form[ $form->ID ] : 0;
 
+			// Starts, sources, devices and drop-off fields (7.22.0).
+			$c       = isset( $counts['forms'][ $form->ID ] ) ? $counts['forms'][ $form->ID ] : array();
+			$starts  = isset( $c['start'][''] ) ? (int) $c['start'][''] : 0;
+			$left    = isset( $c['quit'][''] ) ? (int) $c['quit'][''] : 0;
+			$sources = isset( $c['src'] ) ? $c['src'] : array();
+			$devices = isset( $c['dev'] ) ? $c['dev'] : array();
+			$quits   = isset( $c['quitf'] ) ? $c['quitf'] : array();
+
+			arsort( $sources );
+			arsort( $devices );
+			arsort( $quits );
+
+			$total_starts += $starts;
+			$total_left   += $left;
+
+			$labels   = $quits ? self::field_labels( $form->ID ) : array();
+			$quit_out = array();
+			foreach ( array_slice( $quits, 0, 5, true ) as $slug => $count ) {
+				$quit_out[] = array(
+					'label' => isset( $labels[ $slug ] ) ? $labels[ $slug ] : $slug,
+					'count' => (int) $count,
+				);
+			}
+
 			$table[] = array(
+				'starts'      => $starts,
+				'left'        => $left,
+				'sources'     => array_slice( $sources, 0, 8, true ),
+				'devices'     => $devices,
+				'quit_fields' => $quit_out,
 				'id'          => (int) $form->ID,
 				'title'       => '' !== $form->post_title ? $form->post_title : __( '(no title)', 'custom-contact-forms' ),
 				'edit_url'    => get_edit_post_link( $form->ID, 'raw' ),
@@ -279,7 +738,10 @@ class CCF_Stats {
 			'days'    => $days,
 			'entries' => array_values( $entries_by_day ),
 			'views'   => array_values( $views_by_day ),
+			'starts'  => array_values( $starts_by_day ),
 			'totals'  => array(
+				'starts'     => $total_starts,
+				'left'       => $total_left,
 				'forms'      => count( $forms ),
 				'entries'    => $total_entries,
 				'views'      => $total_views,
