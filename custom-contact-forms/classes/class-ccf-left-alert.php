@@ -2,15 +2,15 @@
 /**
  * "People left your form" email for the free plugin.
  *
- * Once five people have started a form and left without sending it, the site
- * owner gets one email with the count per form and the field people stopped
+ * Once five people have started a form and left without sending it, and none
+ * of them left contact details, the site owner gets one email with the count per form and the field people stopped
  * at, and what Custom Contact Forms Pro would save from then on. At most one
  * every 30 days, and it can be turned off from the email or under
- * Forms > Settings. Sites running Pro's Possible Leads get Pro's own alerts
+ * Forms > Settings. Sites running Pro's Missed Leads get Pro's own alerts
  * instead, so this one stays quiet there.
  *
  * Counts come from the anonymous form stats. People who typed their email
- * are saved as possible leads on the site (see CCF_Leads).
+ * are saved as missed leads on the site (see CCF_Leads).
  *
  * @package Custom_Contact_Forms
  * @since   7.22.0
@@ -157,8 +157,14 @@ class CCF_Left_Alert {
 	 * @return bool Whether it was sent.
 	 */
 	public function maybe_send( $force = false ) {
-		// Pro's Possible Leads sends its own, more useful alerts.
+		// Pro's Missed Leads sends its own, more useful alerts.
 		if ( ! $this->enabled() || class_exists( 'CCFP_Leads' ) ) {
+			return false;
+		}
+
+		// Since 7.22.1, sites with saved missed leads get the daily missed
+		// lead email instead (CCF_Lead_Mail), so nobody gets both.
+		if ( class_exists( 'CCF_Leads' ) && CCF_Leads::open_count() > 0 ) {
 			return false;
 		}
 
@@ -261,17 +267,30 @@ class CCF_Left_Alert {
 				<strong>
 				<?php
 				/* translators: %s: number of people */
-				echo esc_html( sprintf( _n( '%s of them typed their email, and is saved on your site', '%s of them typed their email, and are saved on your site', $saved, 'custom-contact-forms' ), number_format_i18n( $saved ) ) );
+				echo esc_html( sprintf( _n( '%s missed lead with their contact details is saved on your site', '%s missed leads with their contact details are saved on your site', $saved, 'custom-contact-forms' ), number_format_i18n( $saved ) ) );
 				?>
 				</strong><br>
+				<?php foreach ( CCF_Leads::teasers( 3 ) as $teaser ) : ?>
+					<div style="margin:10px 0;padding:10px 12px;background:#ffffff;border:1px solid #dcdcde;border-radius:6px;">
+						<strong style="font-size:14px;"><?php echo esc_html( $teaser['headline'] ); ?></strong><br>
+						<span style="font-size:12px;color:<?php echo esc_attr( $muted ); ?>;"><?php echo esc_html( $teaser['form'] ); ?></span><br>
+						<?php foreach ( $teaser['fields'] as $label ) : ?>
+							<span style="display:inline-block;margin:4px 4px 0 0;padding:2px 8px;border-radius:999px;background:#f0f0f1;font-size:12px;color:#1d2327;"><?php echo esc_html( $label ); ?> <span style="color:#a7aaad;">&#8226;&#8226;&#8226;&#8226;&#8226;</span></span>
+						<?php endforeach; ?>
+						<?php if ( $teaser['more'] > 0 ) : ?>
+							<span style="display:inline-block;margin:4px 4px 0 0;padding:2px 8px;border-radius:999px;background:#f0f0f1;font-size:12px;color:<?php echo esc_attr( $muted ); ?>;">+<?php echo esc_html( number_format_i18n( $teaser['more'] ) ); ?></span>
+						<?php endif; ?>
+						<br><span style="font-size:12px;color:<?php echo esc_attr( $muted ); ?>;"><?php echo esc_html( $teaser['meta'] ); ?></span>
+					</div>
+				<?php endforeach; ?>
 				<?php
 				$keep = CCF_Leads::settings();
 				/* translators: %d: number of days */
-				echo esc_html( sprintf( __( 'Upgrade to Custom Contact Forms Pro to see who they are, with their email and everything they typed, and follow up while they are still interested. Saved leads are kept for %d days.', 'custom-contact-forms' ), (int) $keep['keep_days'] ) );
+				echo esc_html( sprintf( __( 'Upgrade to Custom Contact Forms Pro to see who they are, with their email and everything they typed, and follow up while they are still interested. Missed leads are kept for %d days.', 'custom-contact-forms' ), (int) $keep['keep_days'] ) );
 				?>
 			<?php else : ?>
 				<strong><?php esc_html_e( 'Find out who they are', 'custom-contact-forms' ); ?></strong><br>
-				<?php esc_html_e( 'When people type their email before leaving, they are saved on your site. Custom Contact Forms Pro shows who they are and emails you so you can follow up.', 'custom-contact-forms' ); ?>
+				<?php esc_html_e( 'When people type their email or phone number before leaving, they are saved on your site. Custom Contact Forms Pro shows who they are and emails you so you can follow up.', 'custom-contact-forms' ); ?>
 			<?php endif; ?>
 			<?php if ( ! empty( $promo['text'] ) ) : ?>
 				<p style="margin:10px 0 0;font-weight:600;color:#7a4b00;"><?php echo esc_html( $promo['text'] ); ?></p>

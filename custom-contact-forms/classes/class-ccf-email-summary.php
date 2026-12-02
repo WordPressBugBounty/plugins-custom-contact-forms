@@ -62,6 +62,7 @@ class CCF_Email_Summary {
 				'enabled'    => true,
 				'recipient'  => '',
 				'left_alert' => true,
+				'lead_mail'  => true,
 			)
 		);
 	}
@@ -323,7 +324,7 @@ class CCF_Email_Summary {
 		if ( $left > 0 ) :
 			/**
 			 * Filters the "left without sending" line in the weekly summary.
-			 * Custom Contact Forms Pro points it to its Possible leads list.
+			 * Custom Contact Forms Pro points it to its Missed leads list.
 			 *
 			 * @since 7.22.0
 			 * @param array $line text, link (link text) and url.
@@ -432,6 +433,7 @@ class CCF_Email_Summary {
 
 		add_settings_field( 'ccf-summary-enabled', esc_html__( 'Weekly summary email', 'custom-contact-forms' ), array( $this, 'field_enabled' ), 'custom-contact-forms', 'ccf-email-summary' );
 		add_settings_field( 'ccf-summary-recipient', esc_html__( 'Send to', 'custom-contact-forms' ), array( $this, 'field_recipient' ), 'custom-contact-forms', 'ccf-email-summary' );
+		add_settings_field( 'ccf-lead-mail', esc_html__( 'Missed leads', 'custom-contact-forms' ), array( $this, 'field_lead_mail' ), 'custom-contact-forms', 'ccf-email-summary' );
 		add_settings_field( 'ccf-left-alert', esc_html__( 'People who leave', 'custom-contact-forms' ), array( $this, 'field_left_alert' ), 'custom-contact-forms', 'ccf-email-summary' );
 	}
 
@@ -446,6 +448,7 @@ class CCF_Email_Summary {
 			'enabled'    => ! empty( $input['enabled'] ),
 			'recipient'  => is_email( $email ) ? $email : '',
 			'left_alert' => ! empty( $input['left_alert'] ),
+			'lead_mail'  => ! empty( $input['lead_mail'] ),
 		);
 	}
 
@@ -479,19 +482,32 @@ class CCF_Email_Summary {
 			return array(
 				'text' => sprintf(
 					/* translators: %s: number of people */
-					_n( '%s person who typed their email is saved on your site. Upgrade to Custom Contact Forms Pro to see who they are and follow up.', '%s people who typed their email are saved on your site. Upgrade to Custom Contact Forms Pro to see who they are and follow up.', $saved, 'custom-contact-forms' ),
+					_n( '%s missed lead is saved on your site, with their contact details. Upgrade to Custom Contact Forms Pro to see who they are and follow up.', '%s missed leads are saved on your site, with their contact details. Upgrade to Custom Contact Forms Pro to see who they are and follow up.', $saved, 'custom-contact-forms' ),
 					number_format_i18n( $saved )
-				),
+				) . ( '' !== CCF_Leads::expiring_text() ? ' ' . CCF_Leads::expiring_text() : '' ),
 				'link' => __( 'See who they are', 'custom-contact-forms' ),
 				'url'  => ccf_pro_url( 'weekly-summary-leads', '/pricing/' ),
 			);
 		}
 
 		return array(
-			'text' => __( 'When people type their email before leaving, they are saved on your site, and Custom Contact Forms Pro shows who they are.', 'custom-contact-forms' ),
+			'text' => __( 'When people type their email or phone number before leaving, they are saved on your site, and Custom Contact Forms Pro shows who they are.', 'custom-contact-forms' ),
 			'link' => __( 'See how', 'custom-contact-forms' ),
 			'url'  => ccf_pro_url( 'weekly-summary-leads', '/pricing/' ),
 		);
+	}
+
+	/**
+	 * Checkbox for the missed lead emails (7.22.1).
+	 */
+	public function field_lead_mail() {
+		$settings = $this->settings();
+		?>
+		<label>
+			<input type="checkbox" name="<?php echo esc_attr( self::OPTION ); ?>[lead_mail]" value="1" <?php checked( ! empty( $settings['lead_mail'] ) ); ?>>
+			<?php esc_html_e( 'Email me about new missed leads (at most once a day)', 'custom-contact-forms' ); ?>
+		</label>
+		<?php
 	}
 
 	/**
@@ -502,7 +518,7 @@ class CCF_Email_Summary {
 		?>
 		<label>
 			<input type="checkbox" name="<?php echo esc_attr( self::OPTION ); ?>[left_alert]" value="1" <?php checked( ! empty( $settings['left_alert'] ) ); ?>>
-			<?php esc_html_e( 'Email me when 5 people have started a form and left without sending it (at most once a month)', 'custom-contact-forms' ); ?>
+			<?php esc_html_e( 'Email me when 5 people have started a form and left without sending it, if none of them left contact details (at most once a month)', 'custom-contact-forms' ); ?>
 		</label>
 		<?php
 	}

@@ -2389,6 +2389,20 @@ class CCF_Form_Manager {
 
 				<div class="submission-wrapper" id="ccf-submission-content-{{ submission.id }}">
 					<div class="ccf-submission-content">
+						<?php if ( ! defined( 'CCFP_VERSION' ) ) : ?>
+							<p class="ccf-submission-locked" style="text-align:right;margin:4px 0 10px;">
+								<a class="button" href="<?php echo esc_url( ccf_pro_url( 'submission-reply', '/pricing/' ) ); ?>" target="_blank" rel="noopener" title="<?php esc_attr_e( 'Unlocks with Custom Contact Forms Pro', 'custom-contact-forms' ); ?>">
+									<span class="dashicons dashicons-lock" aria-hidden="true" style="font-size:16px;width:16px;height:16px;vertical-align:-3px;"></span>
+									<?php esc_html_e( 'Reply', 'custom-contact-forms' ); ?>
+									<span style="display:inline-block;margin-left:4px;padding:0 6px;border-radius:999px;background:#fcf0e3;color:#8a4d00;font-size:11px;font-weight:600;line-height:18px;"><?php esc_html_e( 'Pro', 'custom-contact-forms' ); ?></span>
+								</a>
+								<a class="button" href="<?php echo esc_url( ccf_pro_url( 'submission-pdf', '/pricing/' ) ); ?>" target="_blank" rel="noopener" title="<?php esc_attr_e( 'Unlocks with Custom Contact Forms Pro', 'custom-contact-forms' ); ?>">
+									<span class="dashicons dashicons-lock" aria-hidden="true" style="font-size:16px;width:16px;height:16px;vertical-align:-3px;"></span>
+									<?php esc_html_e( 'Download PDF', 'custom-contact-forms' ); ?>
+									<span style="display:inline-block;margin-left:4px;padding:0 6px;border-radius:999px;background:#fcf0e3;color:#8a4d00;font-size:11px;font-weight:600;line-height:18px;"><?php esc_html_e( 'Pro', 'custom-contact-forms' ); ?></span>
+								</a>
+							</p>
+						<?php endif; ?>
 						<# for ( column in submission.data ) { #>
 							<div class="field-slug">
 								{{ column }}

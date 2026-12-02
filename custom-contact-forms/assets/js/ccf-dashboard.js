@@ -1,6 +1,6 @@
 /**
  * Forms dashboard: stat cards, entries and views chart, per-form table,
- * form insights (7.22.0), the Possible leads box and date range controls. The chart is drawn as SVG with no external library.
+ * form insights (7.22.0), the Missed leads box and date range controls. The chart is drawn as SVG with no external library.
  *
  * @package Custom_Contact_Forms
  * @since 7.17.0
@@ -404,7 +404,89 @@
 		} );
 	}
 
-	/* Possible leads box (7.22.0) --------------------------------------- */
+	/* Missed leads box (7.22.0) --------------------------------------- */
+
+	// Free only: which fields each missed lead filled in, never what they typed.
+	function renderTeasers( box, leads ) {
+		var list = box.querySelector( '.ccf-dash-leads-list' );
+
+		if ( ! list ) {
+			return;
+		}
+
+		list.textContent = '';
+
+		if ( leads.pro || ! leads.teasers || ! leads.teasers.length ) {
+			list.hidden = true;
+			return;
+		}
+
+		leads.teasers.forEach( function( lead ) {
+			var li = document.createElement( 'li' );
+			var head = document.createElement( 'strong' );
+			var form = document.createElement( 'span' );
+			var chips = document.createElement( 'span' );
+			var meta = document.createElement( 'span' );
+
+			head.className = 'ccf-dash-lead-head';
+			head.textContent = lead.headline;
+
+			if ( lead.hot && leads.hot_label ) {
+				var hot = document.createElement( 'span' );
+				hot.className = 'ccf-dash-lead-hot';
+				hot.textContent = leads.hot_label;
+				head.insertBefore( document.createTextNode( ' ' ), head.firstChild );
+				head.insertBefore( hot, head.firstChild );
+			}
+			form.className = 'ccf-dash-lead-form';
+			form.textContent = lead.form;
+			chips.className = 'ccf-dash-lead-fields';
+
+			lead.fields.forEach( function( label ) {
+				var chip = document.createElement( 'span' );
+				var dots = document.createElement( 'span' );
+				chip.className = 'ccf-dash-lead-field';
+				chip.textContent = label + ' ';
+				dots.className = 'ccf-dash-lead-dots';
+				dots.setAttribute( 'aria-hidden', 'true' );
+				dots.textContent = '\u2022\u2022\u2022\u2022\u2022';
+				chip.appendChild( dots );
+				chips.appendChild( chip );
+			} );
+
+			if ( lead.more > 0 ) {
+				var more = document.createElement( 'span' );
+				more.className = 'ccf-dash-lead-field is-more';
+				more.textContent = '+' + fmt( lead.more );
+				chips.appendChild( more );
+			}
+
+			meta.className = 'ccf-dash-lead-meta';
+			meta.textContent = lead.contact ? lead.contact + ' \u00b7 ' + lead.meta : lead.meta;
+
+			li.appendChild( head );
+			li.appendChild( form );
+			li.appendChild( chips );
+			li.appendChild( meta );
+			list.appendChild( li );
+		} );
+
+		if ( leads.expiring ) {
+			var expiring = document.createElement( 'li' );
+			expiring.className = 'ccf-dash-lead-expiring';
+			expiring.textContent = leads.expiring;
+			list.appendChild( expiring );
+		}
+
+		if ( leads.locked_text ) {
+			var note = document.createElement( 'li' );
+			note.className = 'ccf-dash-lead-locked';
+			note.textContent = leads.locked_text;
+			list.appendChild( note );
+		}
+
+		list.hidden = false;
+	}
 
 	function renderLeads( report ) {
 		var box = root.querySelector( '.ccf-dash-leads' );
@@ -422,6 +504,7 @@
 		box.querySelector( '.ccf-dash-leads-count' ).textContent = leads.count_text ? leads.count_text : countText;
 		box.querySelector( '.ccf-dash-leads-text' ).textContent = leads.text;
 		box.classList.toggle( 'has-left', left > 0 );
+		renderTeasers( box, leads );
 
 		var cta = box.querySelector( '.ccf-dash-leads-cta' );
 		cta.textContent = leads.cta;

@@ -101,6 +101,43 @@ class CCF_Feedback {
 	}
 
 	/**
+	 * Follow-up choices when someone picks "It didn't work the way I
+	 * expected", so the report says what went wrong (7.22.0).
+	 *
+	 * @return array
+	 */
+	private function problems() {
+		return array(
+			'email'   => __( "Emails from the form didn't arrive", 'custom-contact-forms' ),
+			'look'    => __( "The form didn't look right on my site", 'custom-contact-forms' ),
+			'submit'  => __( "The form didn't send", 'custom-contact-forms' ),
+			'feature' => __( "It couldn't do something I needed", 'custom-contact-forms' ),
+			'error'   => __( 'I saw an error', 'custom-contact-forms' ),
+			'other'   => __( 'Something else', 'custom-contact-forms' ),
+		);
+	}
+
+	/**
+	 * Comment box wording for each reason and problem.
+	 *
+	 * @return array
+	 */
+	private function placeholders() {
+		return array(
+			''                => __( 'Anything we could do better? (optional)', 'custom-contact-forms' ),
+			'found_better'    => __( 'Which plugin, and what does it do better? (optional)', 'custom-contact-forms' ),
+			'not_working'     => __( 'What did you expect it to do? (optional)', 'custom-contact-forms' ),
+			'too_complex'     => __( 'Which part was hard to set up? (optional)', 'custom-contact-forms' ),
+			'problem_email'   => __( 'Did any email arrive, or none at all? (optional)', 'custom-contact-forms' ),
+			'problem_look'    => __( 'What looked wrong? Your theme name helps. (optional)', 'custom-contact-forms' ),
+			'problem_submit'  => __( 'What happened when you clicked Submit? (optional)', 'custom-contact-forms' ),
+			'problem_feature' => __( 'What did you need it to do? (optional)', 'custom-contact-forms' ),
+			'problem_error'   => __( 'Where did you see the error? (optional)', 'custom-contact-forms' ),
+			'problem_other'   => __( 'What did you expect it to do? (optional)', 'custom-contact-forms' ),
+		);
+	}
+
+	/**
 	 * Render the modal markup, styles, and behavior on the plugins screen.
 	 */
 	public function render_modal() {
@@ -124,6 +161,26 @@ class CCF_Feedback {
 						</li>
 					<?php endforeach; ?>
 				</ul>
+
+				<div id="ccf-deactivate-problem" hidden>
+					<p class="ccf-deactivate-problemlead"><?php esc_html_e( 'What went wrong?', 'custom-contact-forms' ); ?></p>
+					<ul class="ccf-deactivate-problems">
+						<?php foreach ( $this->problems() as $key => $label ) : ?>
+							<li>
+								<label>
+									<input type="radio" name="ccf_deactivate_problem" value="<?php echo esc_attr( $key ); ?>" />
+									<span><?php echo esc_html( $label ); ?></span>
+								</label>
+							</li>
+						<?php endforeach; ?>
+					</ul>
+					<div id="ccf-deactivate-emailhelp" hidden>
+						<p>
+							<?php esc_html_e( 'This is usually the site\'s email sending, not the form. Your entries are still saved under Forms > Submissions. Send a test email under Forms > Settings > Email Diagnostics, and if it fails, an SMTP plugin fixes it.', 'custom-contact-forms' ); ?>
+						</p>
+						<p><a href="<?php echo esc_url( admin_url( 'edit.php?post_type=ccf_form&page=ccf-settings' ) ); ?>" class="button" target="_blank" rel="noopener"><?php esc_html_e( 'Open Email Diagnostics', 'custom-contact-forms' ); ?></a></p>
+					</div>
+				</div>
 
 				<textarea id="ccf-deactivate-comment" rows="3" placeholder="<?php esc_attr_e( 'Anything we could do better? (optional)', 'custom-contact-forms' ); ?>"></textarea>
 
@@ -171,6 +228,13 @@ class CCF_Feedback {
 			.ccf-deactivate-actions{display:flex;align-items:center;gap:14px;margin-top:16px;}
 			.ccf-deactivate-skip{color:#787c82;font-size:13px;text-decoration:none;}
 			.ccf-deactivate-skip:hover{color:#d63638;}
+			.ccf-deactivate-problemlead{margin:0 0 8px;font-size:13px;font-weight:600;color:#1d2327;}
+			.ccf-deactivate-problems{margin:0 0 12px 24px;}
+			.ccf-deactivate-problems li{margin:0 0 6px;}
+			.ccf-deactivate-problems label{display:flex;align-items:center;gap:8px;font-size:13px;color:#2c3338;cursor:pointer;}
+			#ccf-deactivate-emailhelp{margin:0 0 12px;padding:10px 12px;background:#f0f6fc;border:1px solid #c5d9ed;border-radius:6px;font-size:12px;color:#1d2327;}
+			#ccf-deactivate-emailhelp p{margin:0 0 8px;}
+			#ccf-deactivate-emailhelp p:last-child{margin:0;}
 			.ccf-deactivate-review{margin:14px 0 0;padding-top:12px;border-top:1px solid #f0f0f1;font-size:12px;color:#646970;}
 		</style>
 
@@ -208,11 +272,37 @@ class CCF_Feedback {
 			var errorWrap = document.getElementById( 'ccf-deactivate-error-wrap' );
 			var commentBox = document.getElementById( 'ccf-deactivate-comment' );
 
+			// Ask a follow-up for "didn't work", and word the comment box to
+			// match the reason so a one-line answer is still useful.
+			var problemWrap = document.getElementById( 'ccf-deactivate-problem' );
+			var emailHelp = document.getElementById( 'ccf-deactivate-emailhelp' );
+			var placeholders = <?php echo wp_json_encode( $this->placeholders() ); ?>;
+
+			function pickedProblem() {
+				var p = overlay.querySelector( 'input[name="ccf_deactivate_problem"]:checked' );
+				return p ? p.value : '';
+			}
+
+			function updateFollowUp() {
+				var picked = overlay.querySelector( 'input[name="ccf_deactivate_reason"]:checked' );
+				var reason = picked ? picked.value : '';
+				var problem = 'not_working' === reason ? pickedProblem() : '';
+				var key = problem ? 'problem_' + problem : reason;
+
+				problemWrap.hidden = 'not_working' !== reason;
+				emailHelp.hidden = 'email' !== problem;
+				commentBox.placeholder = placeholders[ key ] || placeholders[''];
+			}
+
 			function maybeRevealError() {
 				var picked = overlay.querySelector( 'input[name="ccf_deactivate_reason"]:checked' );
 				var reason = picked ? picked.value : '';
 				var typed = ( commentBox.value || '' ).toLowerCase();
-				var wants = ( 'not_working' === reason || 'other' === reason ) ||
+				var problem = 'not_working' === reason ? pickedProblem() : '';
+
+				updateFollowUp();
+
+				var wants = 'error' === problem || 'submit' === problem || 'other' === reason ||
 					typed.indexOf( 'error' ) !== -1 ||
 					typed.indexOf( 'broke' ) !== -1 ||
 					typed.indexOf( 'crash' ) !== -1 ||
@@ -222,7 +312,7 @@ class CCF_Feedback {
 				errorWrap.hidden = ! wants;
 			}
 
-			overlay.querySelectorAll( 'input[name="ccf_deactivate_reason"]' ).forEach( function ( input ) {
+			overlay.querySelectorAll( 'input[name="ccf_deactivate_reason"], input[name="ccf_deactivate_problem"]' ).forEach( function ( input ) {
 				input.addEventListener( 'change', maybeRevealError );
 			} );
 			commentBox.addEventListener( 'input', maybeRevealError );
@@ -268,6 +358,7 @@ class CCF_Feedback {
 				var reason = checked ? checked.value : '';
 				var comment = document.getElementById( 'ccf-deactivate-comment' ).value || '';
 				var errorText = document.getElementById( 'ccf-deactivate-error' ).value || '';
+				var problem = 'not_working' === reason ? pickedProblem() : '';
 
 				// Nothing selected and nothing written - just deactivate, send nothing.
 				if ( ! reason && ! comment.trim() && ! errorText.trim() ) { go(); return; }
@@ -276,6 +367,7 @@ class CCF_Feedback {
 				body.append( 'action', 'ccf_deactivation_feedback' );
 				body.append( 'nonce', nonce );
 				body.append( 'reason', reason );
+				body.append( 'problem', problem );
 				body.append( 'comment', comment );
 				body.append( 'error_text', errorText );
 
@@ -318,6 +410,10 @@ class CCF_Feedback {
 		$key     = isset( $_POST['reason'] ) ? sanitize_key( wp_unslash( $_POST['reason'] ) ) : '';
 		$reason  = isset( $reasons[ $key ] ) ? $reasons[ $key ] : __( '(none given)', 'custom-contact-forms' );
 		$comment = isset( $_POST['comment'] ) ? sanitize_textarea_field( wp_unslash( $_POST['comment'] ) ) : '';
+
+		$problems    = $this->problems();
+		$problem_key = isset( $_POST['problem'] ) ? sanitize_key( wp_unslash( $_POST['problem'] ) ) : '';
+		$problem     = isset( $problems[ $problem_key ] ) ? $problems[ $problem_key ] : '';
 
 		// Capped: error output can run to hundreds of lines of stack trace, and
 		// the first part is where the useful detail is.
@@ -372,10 +468,13 @@ class CCF_Feedback {
 		);
 		$entries_24h = (int) $recent->found_posts;
 
-		$lines = array(
-			'Reason:  ' . $reason,
-			'Comment: ' . ( $comment ? $comment : '(none)' ),
-		);
+		$lines = array( 'Reason:  ' . $reason );
+
+		if ( '' !== $problem ) {
+			$lines[] = 'Problem: ' . $problem;
+		}
+
+		$lines[] = 'Comment: ' . ( $comment ? $comment : '(none)' );
 
 		if ( '' !== trim( $error_text ) ) {
 			$lines[] = '';
@@ -396,7 +495,7 @@ class CCF_Feedback {
 			'PHP:           ' . PHP_VERSION,
 		) );
 
-		$subject = sprintf( 'CCF deactivation feedback: %s', $reason );
+		$subject = sprintf( 'CCF deactivation feedback: %s', '' !== $problem ? $reason . ' (' . $problem . ')' : $reason );
 
 		wp_mail( $this->admin_email, $subject, implode( "\n", $lines ) );
 

@@ -110,6 +110,20 @@
 
 		$availability.after( $cleanup );
 
+		// Recovery email (7.22.1): locked here, working with Pro, which
+		// prints the same template with a real setting.
+		this.$ccfRecovery = null;
+
+		if ( document.getElementById( 'tmpl-ccf-form-recovery-template' ) || document.getElementById( 'ccf-form-recovery-template' ) ) {
+			var recoveryTemplate = wp.ccf.utils.template( 'ccf-form-recovery-template' );
+			var $recovery = $( '<div class="ccf-form-recovery"></div>' ).html( recoveryTemplate( {
+				data: { enabled: !! this.model.get( 'recoveryEmail' ) }
+			} ) );
+
+			$cleanup.after( $recovery );
+			this.$ccfRecovery = $recovery;
+		}
+
 		this.$ccfAvailability = $availability;
 		this.$ccfCleanup = $cleanup;
 
@@ -170,6 +184,10 @@
 				showRemaining: '1' === $a.find( '.ccf-show-remaining' ).val(),
 				count: old.count
 			} );
+		}
+
+		if ( this.$ccfRecovery && this.$ccfRecovery.closest( 'body' ).length && this.$ccfRecovery.find( '.ccf-recovery-enabled' ).length ) {
+			this.model.set( 'recoveryEmail', '1' === this.$ccfRecovery.find( '.ccf-recovery-enabled' ).val() );
 		}
 
 		if ( this.$ccfCleanup && this.$ccfCleanup.closest( 'body' ).length ) {

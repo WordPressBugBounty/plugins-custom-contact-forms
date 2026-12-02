@@ -44,7 +44,7 @@ class CCF_AI_Admin {
 	private function is_ccf_screen() {
 		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
 
-		return $screen && isset( $screen->post_type ) && 'ccf_form' === $screen->post_type;
+		return $screen && isset( $screen->post_type ) && 'ccf_form' === $screen->post_type && in_array( $screen->base, array( 'edit', 'post' ), true );
 	}
 
 	/**

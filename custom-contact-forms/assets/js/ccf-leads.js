@@ -1,5 +1,5 @@
 /**
- * Possible leads: once a visitor has typed a valid email into a form, save
+ * Missed leads: once a visitor has typed a valid email or phone number into a form, save
  * what they have typed so far, so the site owner can follow up if they leave
  * without sending. Sending the form removes the saved copy.
  *
@@ -23,6 +23,7 @@
 	var SKIP_FIELDS = [ 'signature', 'file', 'upload', 'stripe-card', 'paypal', 'password', 'recaptcha', 'simple-captcha', 'html', 'section-header', 'hidden' ];
 	var EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 	var EMAIL_INPUTS = '[data-field-type="email"] input[name^="ccf_field_"], input[type="email"][name^="ccf_field_"]';
+	var PHONE_LABEL = new RegExp( '\\b(' + ( cfg.phoneLabel || 'phone|tel|mobile|cell' ) + ')\\b', 'i' );
 
 	function token() {
 		var bytes = new Uint8Array( 16 );
@@ -100,6 +101,12 @@
 				continue;
 			}
 
+			// Dropdowns and sliders always have a value; only count them once
+			// the visitor changed them.
+			if ( ( 'range' === el.type || 0 === ( el.type || '' ).indexOf( 'select' ) ) && ! el.hasAttribute( 'data-ccf-moved' ) ) {
+				continue;
+			}
+
 			var value = el.value;
 
 			if ( 'select-multiple' === el.type ) {
@@ -126,8 +133,33 @@
 		return values;
 	}
 
-	function hasEmail( form ) {
+	// Phone fields, and plain text fields labelled like one ("Phone", "Mobile").
+	function phoneInputs( form ) {
+		var out = Array.prototype.slice.call( form.querySelectorAll( '[data-field-type="phone"] input[name^="ccf_field_"], input[type="tel"][name^="ccf_field_"]' ) );
+		var texts = form.querySelectorAll( '[data-field-type="single-line-text"]' );
+		var i;
+
+		for ( i = 0; i < texts.length; i++ ) {
+			var label = texts[ i ].querySelector( 'label' );
+			var input = texts[ i ].querySelector( 'input[name^="ccf_field_"]' );
+
+			if ( label && input && PHONE_LABEL.test( label.textContent || '' ) ) {
+				out.push( input );
+			}
+		}
+
+		return out;
+	}
+
+	function validPhone( value ) {
+		var digits = ( value || '' ).replace( /\D+/g, '' ).length;
+		return digits >= 7 && digits <= 15 && ! /[a-z]{3,}/i.test( value || '' );
+	}
+
+	// A valid email address or phone number has been typed.
+	function hasContact( form ) {
 		var inputs = form.querySelectorAll( EMAIL_INPUTS );
+		var phones = phoneInputs( form );
 		var i;
 
 		for ( i = 0; i < inputs.length; i++ ) {
@@ -136,7 +168,46 @@
 			}
 		}
 
+		for ( i = 0; i < phones.length; i++ ) {
+			if ( validPhone( ( phones[ i ].value || '' ).trim() ) ) {
+				return true;
+			}
+		}
+
 		return false;
+	}
+
+	// Put saved answers back into the form, by input name.
+	function fill( form, values ) {
+		Object.keys( values ).forEach( function( key ) {
+			var wanted = [].concat( values[ key ] ).map( String );
+			var inputs = form.querySelectorAll( '[name="ccf_field_' + key + '"], [name="ccf_field_' + key + '[]"]' );
+
+			Array.prototype.forEach.call( inputs, function( el ) {
+				var type = ( el.type || '' ).toLowerCase();
+
+				if ( skipped( el ) ) {
+					return;
+				}
+
+				if ( 'checkbox' === type || 'radio' === type ) {
+					el.checked = wanted.indexOf( el.value ) !== -1;
+				} else if ( 0 === type.indexOf( 'select' ) ) {
+					Array.prototype.forEach.call( el.options, function( o ) {
+						o.selected = wanted.indexOf( o.value ) !== -1;
+					} );
+					el.setAttribute( 'data-ccf-moved', '1' );
+				} else {
+					el.value = wanted.join( ', ' );
+
+					if ( 'range' === type ) {
+						el.setAttribute( 'data-ccf-moved', '1' );
+					}
+				}
+
+				el.dispatchEvent( new Event( 'change', { bubbles: true } ) );
+			} );
+		} );
 	}
 
 	function watch( wrapper ) {
@@ -147,12 +218,13 @@
 			return;
 		}
 
-		// Only forms with an Email field can produce a lead.
-		if ( ! form.querySelector( EMAIL_INPUTS ) ) {
+		// Only forms with an Email or Phone field can produce a lead.
+		if ( ! form.querySelector( EMAIL_INPUTS ) && ! phoneInputs( form ).length ) {
 			return;
 		}
 
-		var id = token();
+		var resume = cfg.resume && parseInt( cfg.resume.formId, 10 ) === formId ? cfg.resume : null;
+		var id = resume && /^[a-f0-9]{32}$/.test( resume.token || '' ) ? resume.token : token();
 		var dirty = false;
 		var done = false;
 		var timer = null;
@@ -164,11 +236,18 @@
 		hidden.value = id;
 		form.appendChild( hidden );
 
-		if ( cfg.notice ) {
+		// A "finish your form" link: fill in what they typed last time.
+		if ( resume && resume.values ) {
+			fill( form, resume.values );
+		}
+
+		var extra = cfg.noticeExtra && cfg.noticeExtra[ formId ] ? cfg.noticeExtra[ formId ] : '';
+
+		if ( cfg.notice || extra ) {
 			var notice = document.createElement( 'p' );
 			var submit = form.querySelector( '[type="submit"]' );
 			notice.className = 'ccf-lead-notice';
-			notice.textContent = cfg.notice;
+			notice.textContent = ( cfg.notice + ' ' + extra ).trim();
 
 			if ( submit && submit.parentNode ) {
 				submit.parentNode.parentNode.insertBefore( notice, submit.parentNode );
@@ -180,7 +259,7 @@
 		function save( unloading ) {
 			clearTimeout( timer );
 
-			if ( done || ! dirty || wrapper.querySelector( '.ccf-form-complete' ) || ! hasEmail( form ) ) {
+			if ( done || ! dirty || wrapper.querySelector( '.ccf-form-complete' ) || ! hasContact( form ) ) {
 				return;
 			}
 
@@ -205,6 +284,10 @@
 
 			if ( ! name || skipped( event.target ) ) {
 				return;
+			}
+
+			if ( 'range' === event.target.type || 0 === ( event.target.type || '' ).indexOf( 'select' ) ) {
+				event.target.setAttribute( 'data-ccf-moved', '1' );
 			}
 
 			last = name;

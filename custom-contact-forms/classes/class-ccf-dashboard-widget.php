@@ -181,6 +181,10 @@ class CCF_Dashboard_Widget {
 				#ccf-dash-widget .ccf-dw-pro a{color:#8659d6;font-weight:600;text-decoration:none}
 				#ccf-dash-widget .ccf-dw-pro a:hover{text-decoration:underline}
 				#ccf-dash-widget select{font-size:12.5px}
+				#ccf-dash-widget .ccf-dw-leads{margin-top:12px;padding:10px 12px;border:1px solid #f5d9a8;border-radius:6px;background:#fcf9e8;font-size:13px;color:#1d2327;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+				#ccf-dash-widget .ccf-dw-leads a{font-weight:600;text-decoration:none}
+				#ccf-dash-widget .ccf-dw-leads a.ccf-dw-leads-cta{color:#8659d6}
+				#ccf-dash-widget .ccf-dw-leads a:hover{text-decoration:underline}
 				#ccf-dash-widget .ccf-dw-promo{position:relative;background:linear-gradient(135deg,#f6f1ff 0%,#efe6ff 100%);border:1px solid #d9c8f5;border-radius:6px;padding:16px 34px 16px 16px;margin-bottom:14px;text-align:center}
 				#ccf-dash-widget .ccf-dw-promo h3{margin:0 0 6px;font-size:14px;color:#1d2327}
 				#ccf-dash-widget .ccf-dw-promo p{margin:0 0 12px;font-size:12.5px;color:#50575e;line-height:1.5}
@@ -207,7 +211,9 @@ class CCF_Dashboard_Widget {
 			</div>
 			<?php echo $this->get_promo_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts. ?>
 			<div id="ccf-dw-body"><?php echo $initial['body']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts. ?></div>
-			<?php echo $this->get_pro_row_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts. ?>
+			<?php $leads_row = $this->get_leads_row_html(); ?>
+			<?php echo $leads_row; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts. ?>
+			<?php echo '' === $leads_row || defined( 'CCFP_VERSION' ) ? $this->get_pro_row_html() : ''; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts. ?>
 			<?php if ( $this->blog_enabled() ) : ?>
 				<div class="ccf-dw-blog" id="ccf-dw-blog" hidden></div>
 			<?php endif; ?>
@@ -421,6 +427,43 @@ class CCF_Dashboard_Widget {
 	}
 
 	/**
+	 * Missed leads line (7.22.1): how many are saved, with a link to unlock
+	 * them (free) or to the list (Pro). Empty when there are none.
+	 *
+	 * @return string
+	 */
+	private function get_leads_row_html() {
+		if ( ! class_exists( 'CCF_Leads' ) || ! CCF_Leads::ready() || ! current_user_can( 'manage_options' ) ) {
+			return '';
+		}
+
+		$count = CCF_Leads::open_count();
+
+		if ( ! $count ) {
+			return '';
+		}
+
+		if ( defined( 'CCFP_VERSION' ) && class_exists( 'CCFP_Leads' ) ) {
+			return sprintf(
+				'<div class="ccf-dw-leads"><span>%s</span> <a href="%s">%s</a></div>',
+				/* translators: %s: number of leads */
+				esc_html( sprintf( _n( '%s missed lead waiting for a follow-up', '%s missed leads waiting for a follow-up', $count, 'custom-contact-forms' ), number_format_i18n( $count ) ) ),
+				esc_url( CCF_Leads_Page::url() ),
+				esc_html__( 'View &rarr;', 'custom-contact-forms' )
+			);
+		}
+
+		return sprintf(
+			'<div class="ccf-dw-leads"><a href="%s">%s</a> <a class="ccf-dw-leads-cta" href="%s" target="_blank" rel="noopener">%s</a></div>',
+			esc_url( CCF_Leads_Page::url() ),
+			/* translators: %s: number of leads */
+			esc_html( sprintf( _n( '%s missed lead saved', '%s missed leads saved', $count, 'custom-contact-forms' ), number_format_i18n( $count ) ) ),
+			esc_url( ccf_pro_url( 'dashboard-widget-leads', '/pricing/' ) ),
+			esc_html__( 'See who they are with Pro &rarr;', 'custom-contact-forms' )
+		);
+	}
+
+	/**
 	 * Whether the "From our blog" section is shown.
 	 *
 	 * Developers can turn it off with:
@@ -464,7 +507,7 @@ class CCF_Dashboard_Widget {
 		};
 
 		add_action( 'wp_feed_options', $set_timeout );
-		$feed = fetch_feed( 'https://customformspro.com/feed/' );
+		$feed = fetch_feed( 'https://customformspro.com/feed/?src=ccf' );
 		remove_action( 'wp_feed_options', $set_timeout );
 
 		$posts = array();

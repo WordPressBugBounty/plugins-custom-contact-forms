@@ -136,7 +136,7 @@ class CCF_Dashboard {
 	}
 
 	/**
-	 * The Possible leads box. Free shows the count and what Pro adds; Custom
+	 * The Missed leads box. Free shows the count and what Pro adds; Custom
 	 * Contact Forms Pro replaces it with its own list (7.22.0).
 	 *
 	 * @return array
@@ -146,22 +146,26 @@ class CCF_Dashboard {
 
 		$box = array(
 			'pro'   => false,
-			'title' => __( 'Possible leads', 'custom-contact-forms' ),
+			'title' => __( 'Missed leads', 'custom-contact-forms' ),
 			'text'  => __( 'Custom Contact Forms Pro shows who they are, with their email and everything they typed, and emails you about new ones so you can follow up.', 'custom-contact-forms' ),
 			'cta'   => __( 'See who they are with Pro', 'custom-contact-forms' ),
 			'url'   => ccf_pro_url( 'dashboard-leads', '/pricing/' ),
 		);
 
 		if ( $saved > 0 ) {
-			$box['count_text'] = sprintf(
+			$box['teasers']     = CCF_Leads::teasers( 3 );
+			$box['locked_text'] = __( 'Their answers are saved on your site. Pro shows them and can email each person a link to finish their form.', 'custom-contact-forms' );
+			$box['hot_label']   = __( 'Hot', 'custom-contact-forms' );
+			$box['expiring']    = CCF_Leads::expiring_text();
+			$box['count_text']  = sprintf(
 				/* translators: %s: number of people */
-				_n( '%s person typed their email into a form and left without sending. They are saved on your site.', '%s people typed their email into a form and left without sending. They are saved on your site.', $saved, 'custom-contact-forms' ),
+				_n( '%s person typed their email or phone number into a form and left without sending. They are saved on your site as a missed lead.', '%s people typed their email or phone number into a form and left without sending. They are saved on your site as missed leads.', $saved, 'custom-contact-forms' ),
 				number_format_i18n( $saved )
 			);
 		}
 
 		/**
-		 * Filters the Possible leads box on the Forms dashboard.
+		 * Filters the Missed leads box on the Forms dashboard.
 		 *
 		 * @since 7.22.0
 		 * @param array $box pro (bool), title, text, cta, url, and optionally
@@ -360,6 +364,7 @@ class CCF_Dashboard {
 				<div class="ccf-dash-panel ccf-dash-leads">
 					<h2><span class="ccf-dash-leads-title"></span> <span class="ccf-dash-pro ccf-dash-leads-badge"><?php esc_html_e( 'Pro', 'custom-contact-forms' ); ?></span></h2>
 					<p class="ccf-dash-leads-count"></p>
+					<ul class="ccf-dash-leads-list" hidden></ul>
 					<p class="ccf-dash-leads-text"></p>
 					<a class="button button-primary ccf-dash-leads-cta" href="#"></a>
 				</div>
@@ -452,7 +457,7 @@ class CCF_Dashboard {
 						<ul class="ccf-dash-list ccf-dash-quits"></ul>
 					</div>
 				</div>
-				<p class="ccf-dash-note"><?php esc_html_e( 'Counted from version 7.22 onward, for people who start typing. These insights are anonymous counts with no cookies. People who type their email and leave are saved separately as possible leads (Forms > Settings).', 'custom-contact-forms' ); ?></p>
+				<p class="ccf-dash-note"><?php esc_html_e( 'Counted from version 7.22 onward, for people who start typing. These insights are anonymous counts with no cookies. People who type their email and leave are saved separately as missed leads (Forms > Settings).', 'custom-contact-forms' ); ?></p>
 			</div>
 
 			<?php do_action( 'ccf_dashboard_after' ); ?>

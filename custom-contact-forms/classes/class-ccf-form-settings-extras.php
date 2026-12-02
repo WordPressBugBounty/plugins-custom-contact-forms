@@ -144,6 +144,21 @@ class CCF_Form_Settings_Extras {
 			</p>
 		</script>
 		<?php
+		// Custom Contact Forms Pro prints the working version of this panel.
+		if ( ! defined( 'CCFP_VERSION' ) ) :
+			?>
+		<script type="text/html" id="ccf-form-recovery-template">
+			<h3><?php esc_html_e( 'Recovery Email', 'custom-contact-forms' ); ?> <span style="display:inline-block;margin-left:4px;padding:0 6px;border-radius:999px;background:#fcf0e3;color:#8a4d00;font-size:11px;font-weight:600;line-height:18px;vertical-align:2px;"><?php esc_html_e( 'Pro', 'custom-contact-forms' ); ?></span></h3>
+			<p>
+				<label><input type="checkbox" disabled> <?php esc_html_e( 'Email people who leave this form a link to finish it', 'custom-contact-forms' ); ?></label>
+				<span class="explain">
+					<?php esc_html_e( 'An hour after someone types their email and leaves, they get one email with a link that opens the form with their answers filled in.', 'custom-contact-forms' ); ?>
+					<a href="<?php echo esc_url( ccf_pro_url( 'recovery-setting', '/pricing/' ) ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Unlocks with Pro', 'custom-contact-forms' ); ?></a>
+				</span>
+			</p>
+		</script>
+			<?php
+		endif;
 	}
 
 	/**

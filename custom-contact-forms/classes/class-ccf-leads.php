@@ -1,11 +1,11 @@
 <?php
 /**
- * Possible leads: people who type their email into a form and leave without
- * sending it.
+ * Missed leads: people who type their email or phone number into a form and
+ * leave without sending it.
  *
- * Once a visitor has typed a valid email address, what they have typed so far
- * is saved on this site (contact-style fields only, never passwords, files,
- * signatures or payment fields). If they send the form, the saved copy is
+ * Once a visitor has typed a valid email address or phone number, what they
+ * have typed so far is saved on this site (contact-style fields only, never
+ * passwords, files, signatures or payment fields). If they send the form, the saved copy is
  * deleted because it became a real entry. Saved leads are deleted
  * automatically after a set number of days (30 by default), are included in
  * WordPress's Export and Erase Personal Data tools, and a notice under the
@@ -25,7 +25,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class CCF_Leads {
 
 	const TABLE      = 'ccf_leads';
-	const DB_VERSION = '1';
+	const DB_VERSION = '2';
 	const OPTION     = 'ccf_leads_settings';
 	const CLEANUP    = 'ccf_leads_cleanup';
 
@@ -37,7 +37,17 @@ class CCF_Leads {
 	/**
 	 * Field types that may be saved. Everything else is left out.
 	 */
-	const SAVE_TYPES = array( 'single-line-text', 'paragraph-text', 'email', 'name', 'phone', 'address', 'website', 'dropdown', 'radio', 'checkboxes', 'date' );
+	const SAVE_TYPES = array( 'single-line-text', 'paragraph-text', 'email', 'name', 'phone', 'address', 'website', 'dropdown', 'radio', 'checkboxes', 'date', 'datetime', 'rating', 'slider' );
+
+	/**
+	 * Labels that mark a plain text field as a phone number (7.22.1).
+	 */
+	const PHONE_LABEL = '/\b(phone|telephone|tel|mobile|cell|whatsapp|telefon|telefono|teléfono|téléphone|handy)\b/iu';
+
+	/**
+	 * Share of a form's fields filled in that makes a lead "hot" (7.22.1).
+	 */
+	const HOT_SHARE = 0.75;
 
 	public function setup() {
 		add_action( 'init', array( __CLASS__, 'maybe_create_table' ) );
@@ -127,6 +137,7 @@ class CCF_Leads {
 				name varchar(190) NOT NULL DEFAULT '',
 				phone varchar(60) NOT NULL DEFAULT '',
 				data longtext NOT NULL,
+				raw longtext NULL,
 				last_field varchar(190) NOT NULL DEFAULT '',
 				page_url varchar(500) NOT NULL DEFAULT '',
 				source varchar(80) NOT NULL DEFAULT '',
@@ -144,7 +155,32 @@ class CCF_Leads {
 			) {$charset};"
 		);
 
+		// Some databases skip new columns in dbDelta(); add it directly.
+		if ( ! self::has_raw( true ) ) {
+			$wpdb->query( "ALTER TABLE {$table} ADD COLUMN raw longtext NULL" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.SchemaChange
+			self::has_raw( true );
+		}
+
 		update_option( 'ccf_leads_db', self::DB_VERSION, true );
+	}
+
+	/**
+	 * Whether the table has the "raw" column (added in 7.22.1).
+	 *
+	 * @param bool $refresh Check again.
+	 * @return bool
+	 */
+	public static function has_raw( $refresh = false ) {
+		global $wpdb;
+		static $has = null;
+
+		if ( null === $has || $refresh ) {
+			$table = self::table();
+			$cols  = (array) $wpdb->get_col( "SHOW COLUMNS FROM {$table}" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$has   = in_array( 'raw', $cols, true );
+		}
+
+		return $has;
 	}
 
 	/**
@@ -204,7 +240,7 @@ class CCF_Leads {
 	}
 
 	/**
-	 * Whether possible leads are saved for a form.
+	 * Whether missed leads are saved for a form.
 	 *
 	 * @param int $form_id Form ID.
 	 * @return bool
@@ -234,15 +270,27 @@ class CCF_Leads {
 		}
 
 		wp_enqueue_script( 'ccf-leads', plugins_url( '/assets/js/ccf-leads.js', dirname( __FILE__ ) ), array( 'ccf-form' ), CCF_VERSION, true );
-		wp_localize_script(
-			'ccf-leads',
-			'ccfLeads',
+
+		/**
+		 * Filters the missed leads script settings. Custom Contact Forms Pro
+		 * adds a per-form line to the notice ("noticeExtra", by form ID) and,
+		 * on a "finish your form" link, the saved answers ("resume").
+		 *
+		 * @since 7.22.1
+		 */
+		$data = apply_filters(
+			'ccf_leads_script_data',
 			array(
-				'ajaxUrl'  => admin_url( 'admin-ajax.php' ),
-				'excluded' => array_map( 'intval', (array) $settings['excluded'] ),
-				'notice'   => $settings['notice'] ? $settings['notice_text'] : '',
+				'ajaxUrl'     => admin_url( 'admin-ajax.php' ),
+				'excluded'    => array_map( 'intval', (array) $settings['excluded'] ),
+				'notice'      => $settings['notice'] ? $settings['notice_text'] : '',
+				'noticeExtra' => array(),
+				'resume'      => null,
+				'phoneLabel'  => 'phone|telephone|tel|mobile|cell|whatsapp|telefon|telefono|teléfono|téléphone|handy',
 			)
 		);
+
+		wp_localize_script( 'ccf-leads', 'ccfLeads', $data );
 		wp_add_inline_style( 'ccf-form', '.ccf-lead-notice{font-size:.85em;opacity:.75;margin:.5em 0}' );
 	}
 
@@ -312,9 +360,9 @@ class CCF_Leads {
 	}
 
 	/**
-	 * Save or update a possible lead. No nonce: forms are often served from
+	 * Save or update a missed lead. No nonce: forms are often served from
 	 * page caches. Only contact-style fields of a published form are kept,
-	 * only with a valid email, and requests are rate limited.
+	 * only with a valid email or phone number, and requests are rate limited.
 	 */
 	public function ajax_save() {
 		// phpcs:disable WordPress.Security.NonceVerification.Missing
@@ -363,7 +411,7 @@ class CCF_Leads {
 	 * @param int    $form_id Form ID.
 	 * @param array  $values  Posted values by input name (slug or slug[part]).
 	 * @param string $last    Input name of the field the visitor was on.
-	 * @return array|false False without a valid email.
+	 * @return array|false False without a valid email or phone number.
 	 */
 	public static function build( $form_id, $values, $last ) {
 		$fields = self::form_fields( $form_id );
@@ -372,11 +420,25 @@ class CCF_Leads {
 		$name   = '';
 		$phone  = '';
 
+		$raw = array();
+
 		foreach ( $fields as $slug => $field ) {
 			$value = self::value_for( $slug, $values );
 
 			if ( '' === $value ) {
 				continue;
+			}
+
+			// The values as typed, by input name, so the form can be filled
+			// in again from a "finish your form" link (7.22.1).
+			foreach ( $values as $key => $typed ) {
+				$key = (string) $key;
+
+				if ( $key === $slug || 0 === strpos( $key, $slug . '[' ) ) {
+					$raw[ substr( $key, 0, 120 ) ] = is_array( $typed )
+						? array_slice( array_map( 'sanitize_textarea_field', array_filter( $typed, 'is_scalar' ) ), 0, 30 )
+						: substr( sanitize_textarea_field( (string) $typed ), 0, 1000 );
+				}
 			}
 
 			if ( 'email' === $field['type'] && '' === $email && is_email( $value ) ) {
@@ -387,7 +449,7 @@ class CCF_Leads {
 				$name = $value;
 			}
 
-			if ( 'phone' === $field['type'] && '' === $phone ) {
+			if ( '' === $phone && self::is_phone_field( $field ) && self::valid_phone( $value ) ) {
 				$phone = substr( $value, 0, 60 );
 			}
 
@@ -398,7 +460,7 @@ class CCF_Leads {
 			}
 		}
 
-		if ( '' === $email ) {
+		if ( '' === $email && '' === $phone ) {
 			return false;
 		}
 
@@ -420,8 +482,71 @@ class CCF_Leads {
 			'name'       => substr( $name, 0, 190 ),
 			'phone'      => $phone,
 			'data'       => $data,
+			'raw'        => $raw,
 			'last_field' => substr( $last_label, 0, 190 ),
 		);
+	}
+
+	/**
+	 * Whether a field holds a phone number: a Phone field, or a plain text
+	 * field labelled like one ("Phone", "Mobile", "Tel"...).
+	 *
+	 * @param array $field type and label.
+	 * @return bool
+	 */
+	public static function is_phone_field( $field ) {
+		if ( 'phone' === $field['type'] ) {
+			return true;
+		}
+
+		return 'single-line-text' === $field['type'] && (bool) preg_match( self::PHONE_LABEL, (string) $field['label'] );
+	}
+
+	/**
+	 * A phone number with 7 to 15 digits.
+	 *
+	 * @param string $value Typed value.
+	 * @return bool
+	 */
+	public static function valid_phone( $value ) {
+		$digits = strlen( preg_replace( '/\D+/', '', (string) $value ) );
+		return $digits >= 7 && $digits <= 15 && ! preg_match( '/[a-z]{3,}/i', (string) $value );
+	}
+
+	/**
+	 * Whether a saved lead is "hot": they left both an email and a phone
+	 * number, or filled in most of the form (7.22.1).
+	 *
+	 * @param object $lead Row.
+	 * @return bool
+	 */
+	public static function is_hot( $lead ) {
+		if ( '' !== (string) $lead->email && '' !== (string) $lead->phone ) {
+			return true;
+		}
+
+		$data   = json_decode( (string) $lead->data, true );
+		$filled = is_array( $data ) ? count( $data ) : 0;
+		$total  = max( $filled, count( self::form_fields( (int) $lead->form_id ) ) );
+
+		return $total >= 3 && $filled / $total >= self::HOT_SHARE;
+	}
+
+	/**
+	 * What contact details a lead left, in words (no values).
+	 *
+	 * @param object $lead Row.
+	 * @return string
+	 */
+	public static function contact_text( $lead ) {
+		$email = '' !== (string) $lead->email;
+		$phone = '' !== (string) $lead->phone;
+
+		if ( $email && $phone ) {
+			return __( 'Left an email and phone number', 'custom-contact-forms' );
+		}
+
+		return $phone ? __( 'Left a phone number', 'custom-contact-forms' ) : __( 'Left an email address', 'custom-contact-forms' );
 	}
 
 	/**
@@ -516,6 +641,10 @@ class CCF_Leads {
 			'updated'    => $now,
 		);
 
+		if ( self::has_raw() ) {
+			$row['raw'] = wp_json_encode( isset( $lead['raw'] ) ? $lead['raw'] : array() );
+		}
+
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		$existing = $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE token = %s", $token ) );
 
@@ -565,9 +694,16 @@ class CCF_Leads {
 		$data = get_post_meta( $submission_id, 'ccf_submission_data', true );
 
 		foreach ( self::form_fields( $form_id ) as $slug => $field ) {
-			if ( 'email' === $field['type'] && ! empty( $data[ $slug ] ) && is_string( $data[ $slug ] ) && is_email( $data[ $slug ] ) ) {
+			if ( empty( $data[ $slug ] ) || ! is_string( $data[ $slug ] ) ) {
+				continue;
+			}
+
+			if ( 'email' === $field['type'] && is_email( $data[ $slug ] ) ) {
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery
 				$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE form_id = %d AND email = %s AND status = 'open'", (int) $form_id, $data[ $slug ] ) );
+			} elseif ( self::is_phone_field( $field ) && self::valid_phone( $data[ $slug ] ) ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+				$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE form_id = %d AND phone = %s AND status = 'open'", (int) $form_id, substr( $data[ $slug ], 0, 60 ) ) );
 			}
 		}
 	}
@@ -586,7 +722,7 @@ class CCF_Leads {
 	public static function query( $args = array() ) {
 		global $wpdb;
 
-		$args = wp_parse_args( $args, array( 'status' => 'open', 'form_id' => 0, 'page' => 1, 'per_page' => 50 ) );
+		$args = wp_parse_args( $args, array( 'status' => 'open', 'form_id' => 0, 'page' => 1, 'per_page' => 50, 'min_id' => 0 ) );
 
 		if ( ! self::ready() ) {
 			return array( 'rows' => array(), 'total' => 0 );
@@ -606,6 +742,11 @@ class CCF_Leads {
 		if ( $args['form_id'] ) {
 			$where[] = 'form_id = %d';
 			$vars[]  = (int) $args['form_id'];
+		}
+
+		if ( $args['min_id'] ) {
+			$where[] = 'id > %d';
+			$vars[]  = (int) $args['min_id'];
 		}
 
 		$where_sql = implode( ' AND ', $where );
@@ -630,6 +771,115 @@ class CCF_Leads {
 		return (int) $result['total'];
 	}
 
+	/**
+	 * Open leads that will be deleted within a few days (7.22.1).
+	 *
+	 * @param int $days Days ahead.
+	 * @return int
+	 */
+	public static function expiring_count( $days = 3 ) {
+		global $wpdb;
+
+		if ( ! self::ready() ) {
+			return 0;
+		}
+
+		$settings = self::settings();
+		$keep     = max( 1, (int) $settings['keep_days'] );
+		$cutoff   = gmdate( 'Y-m-d H:i:s', time() - max( 0, $keep - (int) $days ) * DAY_IN_SECONDS );
+		$quiet    = gmdate( 'Y-m-d H:i:s', time() - self::QUIET_MINUTES * MINUTE_IN_SECONDS );
+		$table    = self::table();
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE status = 'open' AND created <= %s AND updated <= %s", $cutoff, $quiet ) );
+	}
+
+	/**
+	 * The "will be deleted soon" warning, or empty (7.22.1).
+	 *
+	 * @return string
+	 */
+	public static function expiring_text() {
+		$count = self::expiring_count( 3 );
+
+		if ( ! $count ) {
+			return '';
+		}
+
+		/* translators: %s: number of leads */
+		return sprintf( _n( '%s missed lead will be deleted in the next 3 days.', '%s missed leads will be deleted in the next 3 days.', $count, 'custom-contact-forms' ), number_format_i18n( $count ) );
+	}
+
+	/**
+	 * The latest missed leads without anything the visitor typed: how many
+	 * fields they filled, which ones (labels only), the form, when, where
+	 * from and on what device. Used by the free dashboard and emails.
+	 *
+	 * @param int   $limit Number of leads.
+	 * @param array $args  Extra query() arguments, like min_id.
+	 * @return array Each: id, headline, form, fields (labels), more, meta, contact, hot.
+	 */
+	public static function teasers( $limit = 3, $args = array() ) {
+		$result  = self::query( array_merge( (array) $args, array( 'status' => 'open', 'per_page' => max( 1, (int) $limit ) ) ) );
+		$devices = array(
+			'mobile'  => __( 'Phone', 'custom-contact-forms' ),
+			'tablet'  => __( 'Tablet', 'custom-contact-forms' ),
+			'desktop' => __( 'Computer', 'custom-contact-forms' ),
+		);
+		$out     = array();
+
+		foreach ( $result['rows'] as $lead ) {
+			$data   = json_decode( (string) $lead->data, true );
+			$labels = is_array( $data ) ? array_map( 'strval', array_keys( $data ) ) : array();
+			$filled = count( $labels );
+			$total  = max( $filled, count( self::form_fields( (int) $lead->form_id ) ) );
+
+			if ( $filled >= $total ) {
+				/* translators: %s: number of fields */
+				$headline = sprintf( _n( 'Someone filled in %s field and left', 'Someone filled in all %s fields and left', $total, 'custom-contact-forms' ), number_format_i18n( $total ) );
+			} else {
+				/* translators: 1: fields filled in, 2: fields on the form */
+				$headline = sprintf( __( 'Someone filled in %1$s of %2$s fields and left', 'custom-contact-forms' ), number_format_i18n( $filled ), number_format_i18n( $total ) );
+			}
+
+			$meta = array();
+
+			if ( '' !== (string) $lead->last_field ) {
+				/* translators: %s: field label */
+				$meta[] = sprintf( __( 'stopped at %s', 'custom-contact-forms' ), $lead->last_field );
+			}
+
+			if ( 'Direct' === (string) $lead->source ) {
+				$meta[] = __( 'came straight to the page', 'custom-contact-forms' );
+			} elseif ( '' !== (string) $lead->source ) {
+				/* translators: %s: where the visitor came from, like Google */
+				$meta[] = sprintf( __( 'from %s', 'custom-contact-forms' ), $lead->source );
+			}
+
+			if ( isset( $devices[ $lead->device ] ) ) {
+				$meta[] = $devices[ $lead->device ];
+			}
+
+			/* translators: %s: time, like "2 hours" */
+			$meta[] = sprintf( __( '%s ago', 'custom-contact-forms' ), human_time_diff( strtotime( $lead->updated . ' UTC' ) ) );
+
+			$title = get_the_title( (int) $lead->form_id );
+
+			$out[] = array(
+				'id'       => (int) $lead->id,
+				'hot'      => self::is_hot( $lead ),
+				'contact'  => self::contact_text( $lead ),
+				'headline' => $headline,
+				'form'     => '' !== $title ? $title : __( '(no title)', 'custom-contact-forms' ),
+				'fields'   => array_slice( $labels, 0, 6 ),
+				'more'     => max( 0, $filled - 6 ),
+				'meta'     => implode( ' · ', $meta ),
+			);
+		}
+
+		return $out;
+	}
+
 	/* --------------------------------------------------------------------- */
 	/* Settings (Forms > Settings)                                           */
 	/* --------------------------------------------------------------------- */
@@ -646,12 +896,12 @@ class CCF_Leads {
 
 		add_settings_section(
 			'ccf-leads',
-			esc_html__( 'Possible Leads', 'custom-contact-forms' ),
+			esc_html__( 'Missed Leads', 'custom-contact-forms' ),
 			array( $this, 'section_description' ),
 			'custom-contact-forms'
 		);
 
-		add_settings_field( 'ccf-leads-enabled', esc_html__( 'Save possible leads', 'custom-contact-forms' ), array( $this, 'field_enabled' ), 'custom-contact-forms', 'ccf-leads' );
+		add_settings_field( 'ccf-leads-enabled', esc_html__( 'Save missed leads', 'custom-contact-forms' ), array( $this, 'field_enabled' ), 'custom-contact-forms', 'ccf-leads' );
 		add_settings_field( 'ccf-leads-notice', esc_html__( 'Notice on forms', 'custom-contact-forms' ), array( $this, 'field_notice' ), 'custom-contact-forms', 'ccf-leads' );
 		add_settings_field( 'ccf-leads-keep', esc_html__( 'Delete after', 'custom-contact-forms' ), array( $this, 'field_keep' ), 'custom-contact-forms', 'ccf-leads' );
 	}
@@ -699,20 +949,20 @@ class CCF_Leads {
 	}
 
 	public function section_description() {
-		echo '<p>' . esc_html__( 'When a visitor types their email into a form and leaves without sending it, what they typed (contact-style fields only) is saved on your site so you do not lose them. If they send the form later, the saved copy is removed. Passwords, files, signatures and payment details are never saved.', 'custom-contact-forms' ) . '</p>';
+		echo '<p>' . esc_html__( 'When a visitor types their email or phone number into a form and leaves without sending it, what they typed (contact-style fields, dates, ratings and sliders) is saved on your site so you do not lose them. If they send the form later, the saved copy is removed. Passwords, files, signatures and payment details are never saved.', 'custom-contact-forms' ) . '</p>';
 	}
 
 	public function field_enabled() {
 		$s = self::settings();
 		?>
 		<input type="hidden" name="<?php echo esc_attr( self::OPTION ); ?>[present]" value="1">
-		<label><input type="checkbox" name="<?php echo esc_attr( self::OPTION ); ?>[enabled]" value="1" <?php checked( $s['enabled'] ); ?>> <?php esc_html_e( 'Save people who type their email and leave without sending', 'custom-contact-forms' ); ?></label>
+		<label><input type="checkbox" name="<?php echo esc_attr( self::OPTION ); ?>[enabled]" value="1" <?php checked( $s['enabled'] ); ?>> <?php esc_html_e( 'Save people who type their email or phone number and leave without sending', 'custom-contact-forms' ); ?></label>
 		<p class="description">
 			<?php
 			$count = self::open_count();
 			if ( $count && ! class_exists( 'CCFP_Leads' ) ) {
 				/* translators: %s: number of leads */
-				echo esc_html( sprintf( _n( '%s possible lead is saved. Custom Contact Forms Pro shows who they are.', '%s possible leads are saved. Custom Contact Forms Pro shows who they are.', $count, 'custom-contact-forms' ), number_format_i18n( $count ) ) );
+				echo esc_html( sprintf( _n( '%s missed lead is saved. Custom Contact Forms Pro shows who they are.', '%s missed leads are saved. Custom Contact Forms Pro shows who they are.', $count, 'custom-contact-forms' ), number_format_i18n( $count ) ) );
 			}
 			?>
 		</p>
@@ -754,7 +1004,7 @@ class CCF_Leads {
 			'<p>' . esc_html(
 				sprintf(
 					/* translators: %d: number of days */
-					__( 'When you start filling in a form on this site and type your email address, what you have typed so far is saved so we can follow up if you do not finish. If you send the form, this saved copy is deleted. Otherwise it is deleted automatically after %d days. We do not save passwords, files, signatures or payment details this way.', 'custom-contact-forms' ),
+					__( 'When you start filling in a form on this site and type your email address or phone number, what you have typed so far is saved so we can follow up if you do not finish. If you send the form, this saved copy is deleted. Otherwise it is deleted automatically after %d days. We do not save passwords, files, signatures or payment details this way.', 'custom-contact-forms' ),
 					(int) $s['keep_days']
 				)
 			) . '</p>'
@@ -767,7 +1017,7 @@ class CCF_Leads {
 	 */
 	public function register_exporter( $exporters ) {
 		$exporters['ccf-possible-leads'] = array(
-			'exporter_friendly_name' => __( 'Custom Contact Forms possible leads', 'custom-contact-forms' ),
+			'exporter_friendly_name' => __( 'Custom Contact Forms missed leads', 'custom-contact-forms' ),
 			'callback'               => array( __CLASS__, 'export_personal_data' ),
 		);
 		return $exporters;
@@ -779,7 +1029,7 @@ class CCF_Leads {
 	 */
 	public function register_eraser( $erasers ) {
 		$erasers['ccf-possible-leads'] = array(
-			'eraser_friendly_name' => __( 'Custom Contact Forms possible leads', 'custom-contact-forms' ),
+			'eraser_friendly_name' => __( 'Custom Contact Forms missed leads', 'custom-contact-forms' ),
 			'callback'             => array( __CLASS__, 'erase_personal_data' ),
 		);
 		return $erasers;

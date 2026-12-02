@@ -597,7 +597,7 @@
 	font-weight: 500;
 }
 
-/* Possible leads box (7.22.0) */
+/* Missed leads box (7.22.0) */
 
 .ccf-dash-leads {
 	border-left: 4px solid #2271b1;
@@ -623,6 +623,105 @@
 .ccf-dash-leads-text {
 	margin: 0 0 12px;
 	color: var(--ccf-dash-muted);
+}
+
+/* Missed lead teasers: field names only (7.22.0) */
+
+.ccf-dash-leads-list {
+	margin: 0 0 12px;
+	padding: 0;
+	list-style: none;
+}
+
+.ccf-dash-leads-list li {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin: 0 0 8px;
+	padding: 10px 12px;
+	border: 1px solid #dcdcde;
+	border-radius: 6px;
+	background: #fff;
+}
+
+.ccf-dash-lead-head {
+	font-size: 13px;
+	color: #1d2327;
+}
+
+.ccf-dash-lead-form {
+	font-size: 12px;
+	color: var(--ccf-dash-muted);
+}
+
+.ccf-dash-lead-fields {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	margin-top: 2px;
+}
+
+.ccf-dash-lead-field {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	max-width: 100%;
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: #f0f0f1;
+	font-size: 12px;
+	color: #1d2327;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ccf-dash-lead-field.is-more {
+	color: var(--ccf-dash-muted);
+}
+
+.ccf-dash-lead-dots {
+	color: #a7aaad;
+	letter-spacing: 1px;
+	filter: blur(1px);
+}
+
+.ccf-dash-lead-meta {
+	font-size: 12px;
+	color: var(--ccf-dash-muted);
+}
+
+.ccf-dash-leads-list li.ccf-dash-lead-locked {
+	display: block;
+	padding: 0;
+	border: 0;
+	background: none;
+	font-size: 12px;
+	font-weight: 600;
+	color: #1d2327;
+}
+
+/* Hot badge and expiring warning (7.22.1) */
+
+.ccf-dash-lead-hot {
+	display: inline-block;
+	padding: 1px 7px;
+	border-radius: 999px;
+	background: #fcf0e1;
+	color: #9a3412;
+	font-size: 11px;
+	font-weight: 600;
+	vertical-align: 1px;
+}
+
+.ccf-dash-leads-list li.ccf-dash-lead-expiring {
+	display: block;
+	padding: 8px 12px;
+	border: 1px solid #f0c33c;
+	background: #fcf9e8;
+	font-size: 12px;
+	font-weight: 600;
+	color: #1d2327;
 }
 
 /* Form insights (7.22.0) */
@@ -700,4 +799,86 @@
 
 .ccf-dash-quits .ccf-dash-list-bar {
 	background: #fbeaea;
+}
+
+/* Forms > Missed Leads, free (7.22.1) */
+
+.ccf-leads-page {
+	--ccf-dash-muted: #646970;
+}
+
+.ccf-leads-page .ccf-dash-pro {
+	vertical-align: 6px;
+}
+
+.ccf-leads-lock {
+	max-width: 760px;
+	margin-top: 16px;
+	padding: 24px 28px;
+	border: 1px solid #dcdcde;
+	border-radius: 8px;
+	background: #fff;
+}
+
+.ccf-leads-lock h2 {
+	margin: 0 0 8px;
+	font-size: 20px;
+}
+
+.ccf-leads-lock h3 {
+	margin: 20px 0 8px;
+	font-size: 15px;
+}
+
+.ccf-leads-lock-count {
+	margin: 0 0 6px;
+	font-size: 15px;
+	font-weight: 600;
+}
+
+.ccf-leads-lock-expiring {
+	display: inline-block;
+	padding: 6px 10px;
+	border: 1px solid #f0c33c;
+	border-radius: 6px;
+	background: #fcf9e8;
+	font-weight: 600;
+}
+
+.ccf-leads-lock .ccf-dash-leads-list {
+	margin-top: 14px;
+}
+
+.ccf-leads-lock .ccf-dash-leads-list li {
+	background: #f6f7f7;
+}
+
+.ccf-leads-lock-list {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 6px 20px;
+	margin: 0 0 16px;
+}
+
+.ccf-leads-lock-list li {
+	margin: 0;
+}
+
+.ccf-leads-lock-list .dashicons {
+	color: #00a32a;
+}
+
+.ccf-leads-lock-promo {
+	font-weight: 600;
+	color: #7a4b00;
+}
+
+@media (max-width: 600px) {
+	.ccf-leads-lock {
+		padding: 18px 16px;
+	}
+
+	.ccf-leads-lock-list {
+		grid-template-columns: 1fr;
+	}
 }

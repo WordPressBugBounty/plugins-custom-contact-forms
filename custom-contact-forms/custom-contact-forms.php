@@ -4,7 +4,7 @@
  * Plugin URI: https://customformspro.com/
  * Description: Build custom forms with a drag-and-drop builder. Saved entries, a forms dashboard, signatures, Mailchimp, webhooks, and modern spam protection.
  * Author: Dmitry Alexander
- * Version: 7.22.0
+ * Version: 7.22.1
  * Text Domain: custom-contact-forms
  * Domain Path: /languages
  * Author URI: https://oiopublisher.com/
@@ -23,7 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'CCF_VERSION', '7.22.0' );
+define( 'CCF_VERSION', '7.22.1' );
 define( 'CCF_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'CCF_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 
@@ -79,6 +79,8 @@ require_once CCF_PLUGIN_DIR . 'classes/class-ccf-spam.php';
 require_once CCF_PLUGIN_DIR . 'classes/class-ccf-email-summary.php';
 require_once CCF_PLUGIN_DIR . 'classes/class-ccf-left-alert.php';
 require_once CCF_PLUGIN_DIR . 'classes/class-ccf-leads.php';
+require_once CCF_PLUGIN_DIR . 'classes/class-ccf-lead-mail.php';
+require_once CCF_PLUGIN_DIR . 'classes/class-ccf-leads-page.php';
 require_once CCF_PLUGIN_DIR . 'classes/class-ccf-integrations-page.php';
 require_once CCF_PLUGIN_DIR . 'classes/class-ccf-newsletter.php';
 require_once CCF_PLUGIN_DIR . 'classes/class-ccf-form-styles.php';
@@ -135,6 +137,8 @@ CCF_Form_Integrations::factory();
 CCF_Email_Summary::factory();
 CCF_Left_Alert::factory();
 CCF_Leads::factory();
+CCF_Lead_Mail::factory();
+CCF_Leads_Page::factory();
 if ( is_admin() ) {
 	CCF_Integrations_Page::factory();
 	CCF_Our_Plugins::factory();
@@ -383,6 +387,7 @@ function ccf_deactivate() {
 	wp_clear_scheduled_hook( 'ccf_weekly_summary' );
 	wp_clear_scheduled_hook( 'ccf_left_alert' );
 	wp_clear_scheduled_hook( 'ccf_leads_cleanup' );
+	wp_clear_scheduled_hook( 'ccf_lead_mail' );
 	wp_clear_scheduled_hook( 'ccf_spam_cleanup' );
 	wp_clear_scheduled_hook( 'ccf_entry_cleanup' );
 	wp_clear_scheduled_hook( 'ccf_entry_cleanup', array( 'more' ) );

@@ -4,7 +4,7 @@ Donate link: https://customformspro.com/
 Tags: contact form, form builder, custom form, spam protection, turnstile
 Requires at least: 5.0
 Tested up to: 7.1
-Stable tag: 7.22.0
+Stable tag: 7.22.1
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -22,6 +22,10 @@ Custom Contact Forms gives you features many form plugins keep for their paid ve
 = Every Entry, Saved and Measured =
 
 Each submission is stored in your WordPress database, so nothing is lost if a notification email goes astray. The Forms dashboard shows entries, form views, conversion rate and blocked spam for any date range, with a chart and a per-form breakdown. A weekly summary email brings the same numbers to your inbox every Monday. Export entries to CSV at any time.
+
+= Missed Leads: Review and Follow Up =
+
+When a visitor types their email or phone number into a form and leaves without sending it, what they typed is saved on your site as a missed lead, so you can follow up while they are still interested. The Forms dashboard shows how many there are, which fields each person filled in and where they stopped. Custom Contact Forms Pro shows who they are and what they typed, with a one-click Email button and a daily roundup by email. Missed leads are deleted after 30 days, and a short notice under the form tells visitors.
 
 = Mailchimp, Webhooks and More, on One Page =
 
@@ -87,7 +91,7 @@ The drag-and-drop builder lives inside the media manager, so there are no separa
 * Email diagnostics: send test emails and view delivery failure logs
 * Submissions widget on your WordPress dashboard
 * Form insights: starts, people who left without sending, traffic sources, devices and the field where people stop
-* Possible leads: people who type their email and leave are saved on your site for 30 days (shown in Custom Contact Forms Pro)
+* Missed leads: people who type their email or phone number and leave are saved on your site for 30 days, and you get an email about new ones at most once a day. Your dashboard shows which fields each one filled in; Custom Contact Forms Pro shows their answers
 * Restrict forms to logged-in users, or pause forms with a custom message
 * Customizable completion text or redirect URL
 * Conditional asset loading: only load scripts where forms appear
@@ -113,6 +117,7 @@ Custom Contact Forms Pro turns the builder you already know into forms that sell
 * **Signatures in PDF receipts**: the signature appears in the PDF receipt, alongside consent records and waiver and agreement templates
 * **Consent / terms field**: scrollable terms with versioned agreement records, snapshotted permanently
 * **PDF receipts**: attached to notification emails for paid orders, plus one-click PDF download of any submission
+* **Missed leads**: see who typed their email or phone number and left without sending, what they filled in, where they came from and their country, then email them in one click or get a daily roundup
 * **Multi-step forms**: page breaks, progress bar, per-step validation
 * **Conditional pricing**: show or hide products and priced fields based on answers
 * **More email marketing**: MailerLite, Brevo, Kit, ActiveCampaign and MailPoet, alongside the free Mailchimp connection
@@ -171,7 +176,7 @@ Yes. Edit any form and click the download icon to export submissions as a CSV fi
 
 = Does this plugin create custom database tables? =
 
-No. All data is stored using WordPress custom post types and post meta. Nothing custom is added to your database schema.
+Two small ones. Forms, fields and entries are stored as WordPress custom post types and post meta. Since 7.22.0, form insights use a `ccf_form_stats` table that holds only daily counts, and missed leads use a `ccf_leads` table whose rows are deleted after 30 days by default. Both names start with your site's table prefix.
 
 = How do I add people to my Mailchimp audience? =
 
@@ -281,21 +286,36 @@ The plugin offers an optional signup for tips and release news, once on the Form
 
 = Custom Contact Forms blog (customformspro.com) =
 
-The Custom Contact Forms widget on the WordPress Dashboard and the Forms Dashboard page show the titles and dates of the three latest posts from our blog. To get them, your site's server reads the public feed at https://customformspro.com/feed/ at most once every 12 hours and keeps a copy. Like every request WordPress makes, it carries your site's address and WordPress version in its user agent. No form entries, user details or visitor data are sent, and nothing is loaded from our site in your visitors' or users' browsers. Hide the widget under Screen Options on the Dashboard, or developers can turn the blog posts off in both places with `add_filter( 'ccf_dashboard_blog_feed', '__return_false' );`.
+The Custom Contact Forms widget on the WordPress Dashboard and the Forms Dashboard page show the titles and dates of the three latest posts from our blog. To get them, your site's server reads the public feed at https://customformspro.com/feed/?src=ccf (the tag only tells us the request came from this plugin) at most once every 12 hours and keeps a copy. Like every request WordPress makes, it carries your site's address and WordPress version in its user agent. No form entries, user details or visitor data are sent, and nothing is loaded from our site in your visitors' or users' browsers. Hide the widget under Screen Options on the Dashboard, or developers can turn the blog posts off in both places with `add_filter( 'ccf_dashboard_blog_feed', '__return_false' );`.
 
 * Service provider: OIO Publisher (the publisher of Custom Contact Forms)
 * [Privacy Policy](https://customformspro.com/privacy-policy/)
 
 == Changelog ==
 
+= 7.22.1 =
+* New: Missed leads are now also saved when a visitor types only a phone number (a Phone field, or a text field labelled Phone, Mobile, Cell and so on).
+* New: Forms > Missed Leads shows how many missed leads are saved, the latest ones with the fields each person filled in (never their answers), and what Custom Contact Forms Pro unlocks.
+* New: An email about new missed leads, at most once a day and only when there are new ones, plus a one-time email when your first missed lead is saved. Turn it off from the email or under Forms > Settings.
+* New: "Hot" missed leads (they left an email and a phone number, or filled in most of the form) are marked in the dashboard and emails.
+* New: A warning when saved missed leads are about to be deleted.
+* New: The WordPress Dashboard widget shows how many missed leads are saved.
+* New: Reply and Download PDF buttons on entries, which unlock with Custom Contact Forms Pro.
+* New: A Recovery Email option in each form's Form Settings, which unlocks with Custom Contact Forms Pro (it emails people who leave a form one link to finish it, with their answers filled in).
+* Tweak: Missed leads now keep each answer with its field, so Pro can fill the form back in from a recovery link.
+* Tweak: The monthly "people left without sending" email is now only sent when none of them left contact details, so nobody gets both emails.
+* Tweak: The "Build with AI" button now only shows on the forms list and in the form builder.
+* Fix: A PHP warning on the form editor when the form's author account had been deleted.
+
 = 7.22.0 =
-* Security: Fixed a permission check on the form create route. A logged-in user with the Author role could overwrite forms, pages or posts they are not allowed to edit. Please update.
+* Security: Fixed a permission check on the form create route. A logged-in user with the Author role could overwrite forms, pages or posts they are not allowed to edit. Please update. Thanks to [kta1kri](https://github.com/kta1kri) for reporting it responsibly.
 * Security: The form, entry and field routes now check that the item really is a form or an entry, and a logged-in Subscriber can no longer list entries that are not attached to a form.
 * Security: Added a permission check to the link that upgrades forms from very old versions.
 * New: Form insights on Forms > Dashboard. See how many people started each form, how many left without sending, where visitors came from (Google, Facebook, a newsletter and so on), whether they used a phone or a computer, and the field where people stop. Only counts are stored: no cookies, no names and nothing visitors type.
 * New: The weekly summary email shows how many people started a form and left without sending.
 * New: An email when 5 people have started a form and left without sending it, with the field most of them stopped at. At most once a month; turn it off from the email or under Forms > Settings.
-* New: Possible leads. When a visitor types their email into a form and leaves without sending it, what they typed (contact-style fields only) is saved on your site, and removed if they send the form later. Passwords, files, signatures and payment details are never saved. A notice under the form tells visitors, saved leads are deleted after 30 days, and they are included in WordPress's Export and Erase Personal Data tools. Settings are under Forms > Settings. Custom Contact Forms Pro shows who they are.
+* New: Missed leads. When a visitor types their email into a form and leaves without sending it, what they typed (contact-style fields, dates, ratings and sliders) is saved on your site, and removed if they send the form later. Passwords, files, signatures and payment details are never saved. A notice under the form tells visitors, saved leads are deleted after 30 days, and they are included in WordPress's Export and Erase Personal Data tools. Settings are under Forms > Settings. The Forms dashboard and the monthly email show how many fields each missed lead filled in and which ones, without their answers. Custom Contact Forms Pro shows who they are and what they typed.
+* Improvement: When you deactivate and choose "It didn't work the way I expected", the survey asks what went wrong. If notification emails didn't arrive, it shows how to send a test email under Email Diagnostics.
 
 = 7.21.0 =
 * New: Style presets. Under Form Settings > Form Theme, choose Match my site (uses your theme's fonts, colors and button style), Clean, Rounded or Bold, and optionally pick your own accent color. The Gutenberg block can also set the look for each placement. Existing forms keep their current look.
@@ -489,6 +509,9 @@ The Custom Contact Forms widget on the WordPress Dashboard and the Forms Dashboa
 * [current_date_time] notification variable
 
 == Upgrade Notice ==
+
+= 7.22.1 =
+Missed leads now include visitors who leave only a phone number, with a Missed Leads page, a once-a-day email about new ones and hot lead badges.
 
 = 7.22.0 =
 Security fixes for sites with Author or Subscriber accounts, plus form insights: see who starts your forms, who leaves, where they came from and the field where they stop. Please update.
