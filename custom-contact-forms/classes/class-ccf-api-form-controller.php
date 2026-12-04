@@ -521,11 +521,17 @@ class CCF_API_Form_Controller extends WP_REST_Controller {
 	 */
 	public function _create_item( $data ) {
 
+		// Publishing a form needs the publish capability (Contributors save drafts).
+		$form_type   = get_post_type_object( 'ccf_form' );
+		$can_publish = $form_type && current_user_can( $form_type->cap->publish_posts );
+
 		$args = array(
 			'post_title' => sanitize_text_field( isset( $data['title'] ) ? $data['title'] : '' ),
 			'post_type' => 'ccf_form',
-			'post_status' => 'publish',
+			'post_status' => $can_publish ? 'publish' : 'draft',
 		);
+
+		$existing = null;
 
 		if ( ! empty( $data['id'] ) ) {
 			// Only ever overwrite an existing form the current user may edit.
@@ -537,6 +543,11 @@ class CCF_API_Form_Controller extends WP_REST_Controller {
 
 			$args['ID']          = $existing->ID;
 			$args['post_author'] = $existing->post_author;
+
+			// Without the publish capability, keep the form's current status.
+			if ( ! $can_publish ) {
+				$args['post_status'] = 'auto-draft' === $existing->post_status ? 'draft' : $existing->post_status;
+			}
 		}
 
 		$result = wp_insert_post( $args, true );
@@ -552,8 +563,13 @@ class CCF_API_Form_Controller extends WP_REST_Controller {
 			$notifications = isset( $data['notifications'] ) ? $data['notifications'] : array();
 			$this->_create_and_map_notifications( $notifications, $result );
 
-			$post_field_mappings = isset( $data['postFieldMappings'] ) ? $data['postFieldMappings'] : array();
-			$this->_create_and_map_post_field_mappings( $post_field_mappings, $result );
+			// "Create a post from each submission" settings: only saved by users
+			// who may publish, and only for post types they may create.
+			$can_post_creation = $can_publish;
+
+			if ( $can_post_creation && isset( $data['postFieldMappings'] ) ) {
+				$this->_create_and_map_post_field_mappings( $data['postFieldMappings'], $result );
+			}
 
 			if ( isset( $data['buttonText'] ) ) {
 				update_post_meta( $result, 'ccf_form_buttonText', sanitize_text_field( $data['buttonText'] ) );
@@ -599,16 +615,30 @@ class CCF_API_Form_Controller extends WP_REST_Controller {
 				update_post_meta( $result, 'ccf_form_theme', sanitize_text_field( $data['theme'] ) );
 			}
 
-			if ( isset( $data['postCreation'] ) ) {
-				update_post_meta( $result, 'ccf_form_post_creation', (bool) $data['postCreation'] );
-			}
+			if ( $can_post_creation ) {
+				if ( isset( $data['postCreation'] ) ) {
+					update_post_meta( $result, 'ccf_form_post_creation', (bool) $data['postCreation'] );
+				}
 
-			if ( isset( $data['postCreationType'] ) ) {
-				update_post_meta( $result, 'ccf_form_post_creation_type', sanitize_text_field( $data['postCreationType'] ) );
-			}
+				$creation_type = isset( $data['postCreationType'] ) ? sanitize_key( $data['postCreationType'] ) : (string) get_post_meta( $result, 'ccf_form_post_creation_type', true );
 
-			if ( isset( $data['postCreationStatus'] ) ) {
-				update_post_meta( $result, 'ccf_form_post_creation_status', sanitize_text_field( $data['postCreationStatus'] ) );
+				if ( isset( $data['postCreationType'] ) ) {
+					$creation_types = CCF_Form_Handler::post_creation_types();
+
+					if ( isset( $creation_types[ $creation_type ] ) && current_user_can( $creation_types[ $creation_type ]->cap->create_posts ) ) {
+						update_post_meta( $result, 'ccf_form_post_creation_type', $creation_type );
+					} else {
+						$creation_type = (string) get_post_meta( $result, 'ccf_form_post_creation_type', true );
+					}
+				}
+
+				if ( isset( $data['postCreationStatus'] ) ) {
+					$creation_status = CCF_Form_Handler::allowed_post_creation_status( get_current_user_id(), '' !== $creation_type ? $creation_type : 'post', sanitize_key( $data['postCreationStatus'] ) );
+
+					if ( '' !== $creation_status ) {
+						update_post_meta( $result, 'ccf_form_post_creation_status', $creation_status );
+					}
+				}
 			}
 
 			if ( isset( $data['pauseMessage'] ) ) {

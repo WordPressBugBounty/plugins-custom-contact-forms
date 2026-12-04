@@ -4,7 +4,7 @@ Donate link: https://customformspro.com/
 Tags: contact form, form builder, custom form, spam protection, turnstile
 Requires at least: 5.0
 Tested up to: 7.1
-Stable tag: 7.22.1
+Stable tag: 7.22.2
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -293,6 +293,11 @@ The Custom Contact Forms widget on the WordPress Dashboard and the Forms Dashboa
 
 == Changelog ==
 
+= 7.22.2 =
+* Security: Users who cannot publish (such as Contributors) could publish a form and use the "create a post from each submission" setting to publish pages or posts. Forms they save now stay as drafts, only users who can publish can change the post creation settings, and posts created from submissions never get more than the form's author could do themselves. Found by Wordfence PRISM. Please update.
+* Security: Posts created from submissions can no longer set protected custom fields (names starting with an underscore).
+* Tweak: The post type list for "create a post from each submission" now only shows content types (no media, menus or block editor internals).
+
 = 7.22.1 =
 * New: Missed leads are now also saved when a visitor types only a phone number (a Phone field, or a text field labelled Phone, Mobile, Cell and so on).
 * New: Forms > Missed Leads shows how many missed leads are saved, the latest ones with the fields each person filled in (never their answers), and what Custom Contact Forms Pro unlocks.
@@ -509,6 +514,9 @@ The Custom Contact Forms widget on the WordPress Dashboard and the Forms Dashboa
 * [current_date_time] notification variable
 
 == Upgrade Notice ==
+
+= 7.22.2 =
+Security fix for sites that give people Contributor accounts. Please update.
 
 = 7.22.1 =
 Missed leads now include visitors who leave only a phone number, with a Missed Leads page, a once-a-day email about new ones and hot lead badges.

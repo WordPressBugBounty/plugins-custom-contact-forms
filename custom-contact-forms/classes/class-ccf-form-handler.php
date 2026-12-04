@@ -1069,11 +1069,24 @@ class CCF_Form_Handler {
 
 				$mappings = get_post_meta( $form_id, 'ccf_form_post_field_mappings', true );
 
-				if ( ! empty( $mappings ) && is_array( $mappings ) ) {
+				$post_creation_type   = ( ! empty( $post_creation_type ) ) ? sanitize_key( $post_creation_type ) : 'post';
+				$post_creation_status = ( ! empty( $post_creation_status ) ) ? sanitize_key( $post_creation_status ) : 'draft';
+
+				// Never create more than the form's author could create themselves.
+				$form_author = (int) $form->post_author;
+
+				if ( $form_author && get_userdata( $form_author ) ) {
+					$post_creation_status = self::allowed_post_creation_status( $form_author, $post_creation_type, $post_creation_status );
+				} else {
+					// Author account gone: allowed types only, and held for review.
+					$post_creation_status = isset( self::post_creation_types()[ $post_creation_type ] ) ? 'pending' : '';
+				}
+
+				if ( '' !== $post_creation_status && ! empty( $mappings ) && is_array( $mappings ) ) {
 
 					$args = array(
-						'post_status' => ( ! empty( $post_creation_status ) ) ? sanitize_text_field( $post_creation_status ) : 'draft',
-						'post_type' => ( ! empty( $post_creation_type ) ) ? sanitize_text_field( $post_creation_type ) : 'post',
+						'post_status' => $post_creation_status,
+						'post_type' => $post_creation_type,
 					);
 
 					$tags = array();
@@ -1129,7 +1142,14 @@ class CCF_Form_Handler {
 
 						if ( ! empty( $custom_fields ) ) {
 							foreach ( $custom_fields as $custom_field ) {
-								add_post_meta( $post_creation_id, sanitize_key( $custom_field['key'] ), sanitize_text_field( $custom_field['value'] ) );
+								$meta_key = sanitize_key( $custom_field['key'] );
+
+								// Skip protected keys (starting with "_"), which WordPress itself uses.
+								if ( '' === $meta_key || is_protected_meta( $meta_key, 'post' ) ) {
+									continue;
+								}
+
+								add_post_meta( $post_creation_id, $meta_key, sanitize_text_field( $custom_field['value'] ) );
 							}
 						}
 					}
@@ -1747,6 +1767,74 @@ class CCF_Form_Handler {
 		}
 
 		return $output;
+	}
+
+	/**
+	 * Post types a form may create posts of ("Create a post from each
+	 * submission"). Only types with an admin screen, and never the plugin's
+	 * own types, media, or block editor internals.
+	 *
+	 * @since 7.22.2
+	 * @return WP_Post_Type[] Keyed by post type name.
+	 */
+	public static function post_creation_types() {
+		$skip  = array( 'attachment', 'revision', 'nav_menu_item', 'custom_css', 'customize_changeset', 'oembed_cache', 'user_request', 'wp_block', 'wp_template', 'wp_template_part', 'wp_global_styles', 'wp_navigation', 'wp_font_family', 'wp_font_face' );
+		$types = array();
+
+		foreach ( get_post_types( array( 'show_ui' => true ), 'objects' ) as $name => $object ) {
+			if ( 0 === strpos( $name, 'ccf_' ) || in_array( $name, $skip, true ) ) {
+				continue;
+			}
+
+			$types[ $name ] = $object;
+		}
+
+		/**
+		 * Filters the post types a form may create posts of.
+		 *
+		 * @since 7.22.2
+		 * @param WP_Post_Type[] $types Keyed by post type name.
+		 */
+		return apply_filters( 'ccf_post_creation_types', $types );
+	}
+
+	/**
+	 * Post statuses a form may create posts with.
+	 *
+	 * @since 7.22.2
+	 * @return string[]
+	 */
+	public static function post_creation_statuses() {
+		return array( 'draft', 'pending', 'private', 'publish' );
+	}
+
+	/**
+	 * The status a user may create a post of this type with, never more than
+	 * the user could do themselves. Publishing needs the type's publish
+	 * capability; without it the post is created as pending review.
+	 *
+	 * @since 7.22.2
+	 * @param int    $user_id User the post is created for (the form's author).
+	 * @param string $type    Post type.
+	 * @param string $status  Requested status.
+	 * @return string Allowed status, or empty if the user may not create this type at all.
+	 */
+	public static function allowed_post_creation_status( $user_id, $type, $status ) {
+		$types = self::post_creation_types();
+
+		if ( ! isset( $types[ $type ] ) || ! $user_id || ! user_can( $user_id, $types[ $type ]->cap->create_posts ) ) {
+			return '';
+		}
+
+		if ( ! in_array( $status, self::post_creation_statuses(), true ) ) {
+			$status = 'draft';
+		}
+
+		if ( in_array( $status, array( 'publish', 'private' ), true ) && ! user_can( $user_id, $types[ $type ]->cap->publish_posts ) ) {
+			$status = 'pending';
+		}
+
+		return $status;
 	}
 
 	/**

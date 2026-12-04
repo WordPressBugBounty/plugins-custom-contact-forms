@@ -545,7 +545,7 @@ class CCF_Form_Manager {
 				<label for="ccf_form_post_creation_type"><?php esc_html_e( 'Post Type:', 'custom-contact-forms' ); ?></label>
 
 				<select name="form_post_creation_type" class="form-post-creation-type" id="ccf_form_post_creation_type">
-					<?php $post_types = get_post_types( array(), 'objects' ); foreach ( $post_types as $post_type ) : ?>
+					<?php $post_types = CCF_Form_Handler::post_creation_types(); foreach ( $post_types as $post_type ) : ?>
 						<option <# if ( '<?php echo esc_attr( $post_type->name ); ?>' === form.postCreationType ) { #>selected<# } #> value="<?php echo esc_attr( $post_type->name ); ?>"><?php echo esc_html( $post_type->name ); ?></option>
 					<?php endforeach; ?>
 				</select>

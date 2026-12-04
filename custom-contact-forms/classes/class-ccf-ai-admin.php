@@ -148,7 +148,8 @@ class CCF_AI_Admin {
 		$form_id = wp_insert_post(
 			array(
 				'post_title'  => $spec['title'],
-				'post_status' => 'publish',
+				// Contributors can build with AI, but only users who may publish get a live form.
+				'post_status' => current_user_can( 'publish_posts' ) ? 'publish' : 'draft',
 				'post_type'   => 'ccf_form',
 			)
 		);
