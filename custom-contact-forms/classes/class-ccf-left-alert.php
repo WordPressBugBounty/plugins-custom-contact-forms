@@ -274,8 +274,8 @@ class CCF_Left_Alert {
 					<div style="margin:10px 0;padding:10px 12px;background:#ffffff;border:1px solid #dcdcde;border-radius:6px;">
 						<strong style="font-size:14px;"><?php echo esc_html( $teaser['headline'] ); ?></strong><br>
 						<span style="font-size:12px;color:<?php echo esc_attr( $muted ); ?>;"><?php echo esc_html( $teaser['form'] ); ?></span><br>
-						<?php foreach ( $teaser['fields'] as $label ) : ?>
-							<span style="display:inline-block;margin:4px 4px 0 0;padding:2px 8px;border-radius:999px;background:#f0f0f1;font-size:12px;color:#1d2327;"><?php echo esc_html( $label ); ?> <span style="color:#a7aaad;">&#8226;&#8226;&#8226;&#8226;&#8226;</span></span>
+						<?php foreach ( $teaser['chips'] as $chip ) : ?>
+							<span style="display:inline-block;margin:4px 4px 0 0;padding:2px 8px;border-radius:999px;background:#f0f0f1;font-size:12px;color:#1d2327;"><?php echo esc_html( $chip['label'] ); ?> <?php if ( '' !== $chip['note'] ) : ?><span style="color:#8a4d00;font-weight:600;"><?php echo esc_html( $chip['note'] ); ?></span><?php else : ?><span style="color:#a7aaad;">&#8226;&#8226;&#8226;&#8226;&#8226;</span><?php endif; ?></span>
 						<?php endforeach; ?>
 						<?php if ( $teaser['more'] > 0 ) : ?>
 							<span style="display:inline-block;margin:4px 4px 0 0;padding:2px 8px;border-radius:999px;background:#f0f0f1;font-size:12px;color:<?php echo esc_attr( $muted ); ?>;">+<?php echo esc_html( number_format_i18n( $teaser['more'] ) ); ?></span>

@@ -45,7 +45,13 @@ class CCF_Lead_Mail {
 	 */
 	const SHOW = 5;
 
+	/**
+	 * How often to check for new leads (7.23.0; hourly before).
+	 */
+	const SCHEDULE = 'ccf_fifteen_minutes';
+
 	public function setup() {
+		add_filter( 'cron_schedules', array( $this, 'cron_schedules' ) ); // phpcs:ignore WordPress.WP.CronInterval.CronSchedulesInterval -- leads are checked every 15 minutes.
 		add_action( 'init', array( $this, 'schedule' ) );
 		add_action( self::HOOK, array( $this, 'maybe_send' ) );
 		add_action( 'admin_post_ccf_lead_mail_off', array( $this, 'handle_off' ) );
@@ -53,15 +59,49 @@ class CCF_Lead_Mail {
 	}
 
 	/**
-	 * Check every hour, so new leads are reported the same day.
+	 * A 15-minute cron schedule.
+	 *
+	 * @param array $schedules Schedules.
+	 * @return array
+	 */
+	public function cron_schedules( $schedules ) {
+		if ( ! isset( $schedules[ self::SCHEDULE ] ) ) {
+			$schedules[ self::SCHEDULE ] = array(
+				'interval' => 15 * MINUTE_IN_SECONDS,
+				'display'  => __( 'Every 15 minutes', 'custom-contact-forms' ),
+			);
+		}
+
+		return $schedules;
+	}
+
+	/**
+	 * Check every 15 minutes, so a new lead is reported soon after the
+	 * visitor leaves (7.23.0). Sites that scheduled the hourly check before
+	 * are moved to the new schedule. Emails still go out at most once a day.
 	 */
 	public function schedule() {
 		// Start the state early, so a brand-new site's first lead is not
 		// mistaken for one saved before this version.
 		$this->state();
 
+		// Any check left on another schedule (the hourly one before 7.23.0)
+		// is cleared, so each site runs exactly one 15-minute check.
+		foreach ( (array) _get_cron_array() as $events ) {
+			if ( empty( $events[ self::HOOK ] ) ) {
+				continue;
+			}
+
+			foreach ( $events[ self::HOOK ] as $event ) {
+				if ( empty( $event['schedule'] ) || self::SCHEDULE !== $event['schedule'] ) {
+					wp_clear_scheduled_hook( self::HOOK );
+					break 2;
+				}
+			}
+		}
+
 		if ( ! wp_next_scheduled( self::HOOK ) ) {
-			wp_schedule_event( time() + 10 * MINUTE_IN_SECONDS, 'hourly', self::HOOK );
+			wp_schedule_event( time() + 5 * MINUTE_IN_SECONDS, self::SCHEDULE, self::HOOK );
 		}
 	}
 
@@ -156,7 +196,21 @@ class CCF_Lead_Mail {
 		$teasers = CCF_Leads::teasers( self::SHOW, array( 'min_id' => (int) $state['last_id'] ) );
 		$site    = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
 
-		if ( $first ) {
+		$who = self::who( $teasers, $total );
+
+		if ( '' !== $who ) {
+			// 7.23.0: lead with a name, like "Ryan and 2 others tried to reach out".
+			$subject = $first
+				/* translators: 1: site name, 2: like "Ryan tried to reach out" */
+				? sprintf( __( '[%1$s] Your first missed lead: %2$s', 'custom-contact-forms' ), $site, $who )
+				/* translators: 1: site name, 2: like "Ryan tried to reach out" */
+				: sprintf( __( '[%1$s] %2$s', 'custom-contact-forms' ), $site, $who );
+
+			if ( ! $first && $hot > 0 ) {
+				/* translators: %s: number of hot leads */
+				$subject .= ' ' . sprintf( __( '(%s hot)', 'custom-contact-forms' ), number_format_i18n( $hot ) );
+			}
+		} elseif ( $first ) {
 			/* translators: %s: site name */
 			$subject = sprintf( _n( '[%s] Your first missed lead was saved', '[%s] Your first missed leads were saved', $total, 'custom-contact-forms' ), $site );
 		} elseif ( $hot > 0 ) {
@@ -190,6 +244,35 @@ class CCF_Lead_Mail {
 	}
 
 	/**
+	 * "Ryan tried to reach out" or "Ryan and 2 others tried to reach out",
+	 * from the first named lead (7.23.0). Empty when no lead left a usable
+	 * first name.
+	 *
+	 * @param array $teasers From CCF_Leads::teasers().
+	 * @param int   $total   New leads.
+	 * @return string
+	 */
+	public static function who( $teasers, $total ) {
+		foreach ( (array) $teasers as $teaser ) {
+			if ( ! empty( $teaser['name'] ) ) {
+				$others = max( 0, (int) $total - 1 );
+
+				if ( 0 === $others && ! empty( $teaser['headline'] ) ) {
+					return $teaser['headline'];
+				}
+
+				return 0 === $others
+					/* translators: %s: first name */
+					? sprintf( __( '%s tried to reach out', 'custom-contact-forms' ), $teaser['name'] )
+					/* translators: 1: first name, 2: number of other people */
+					: sprintf( _n( '%1$s and %2$s other tried to reach out', '%1$s and %2$s others tried to reach out', $others, 'custom-contact-forms' ), $teaser['name'], number_format_i18n( $others ) );
+			}
+		}
+
+		return '';
+	}
+
+	/**
 	 * The email.
 	 *
 	 * @param array $teasers From CCF_Leads::teasers().
@@ -210,8 +293,11 @@ class CCF_Lead_Mail {
 			$title = _n( 'Your first missed lead was saved', 'Your first missed leads were saved', $total, 'custom-contact-forms' );
 			$intro = _n( 'Someone typed their email or phone number into a form on your site and left without sending it. Custom Contact Forms saved what they typed, so you can still follow up.', 'These people typed their email or phone number into a form on your site and left without sending it. Custom Contact Forms saved what they typed, so you can still follow up.', $total, 'custom-contact-forms' );
 		} else {
-			/* translators: %s: number of leads */
-			$title = sprintf( _n( '%s person left a form without sending it', '%s people left a form without sending it', $total, 'custom-contact-forms' ), number_format_i18n( $total ) );
+			$who   = self::who( $teasers, $total );
+			$title = '' !== $who
+				? $who
+				/* translators: %s: number of leads */
+				: sprintf( _n( '%s person left a form without sending it', '%s people left a form without sending it', $total, 'custom-contact-forms' ), number_format_i18n( $total ) );
 			$intro = $hot > 0
 				/* translators: %s: number of hot leads */
 				? sprintf( _n( 'They typed an email or phone number first, so they are saved on your site as missed leads. %s is hot: they left both an email and a phone number, or filled in most of the form.', 'They typed an email or phone number first, so they are saved on your site as missed leads. %s are hot: they left both an email and a phone number, or filled in most of the form.', $hot, 'custom-contact-forms' ), number_format_i18n( $hot ) )
@@ -238,8 +324,8 @@ class CCF_Lead_Mail {
 				<?php endif; ?>
 				<strong style="font-size:14px;"><?php echo esc_html( $teaser['headline'] ); ?></strong><br>
 				<span style="font-size:12px;color:<?php echo esc_attr( $muted ); ?>;"><?php echo esc_html( $teaser['form'] . ' · ' . $teaser['contact'] ); ?></span><br>
-				<?php foreach ( $teaser['fields'] as $label ) : ?>
-					<span style="display:inline-block;margin:4px 4px 0 0;padding:2px 8px;border-radius:999px;background:#f0f0f1;font-size:12px;color:#1d2327;"><?php echo esc_html( $label ); ?> <span style="color:#a7aaad;">&#8226;&#8226;&#8226;&#8226;&#8226;</span></span>
+				<?php foreach ( $teaser['chips'] as $chip ) : ?>
+					<span style="display:inline-block;margin:4px 4px 0 0;padding:2px 8px;border-radius:999px;background:#f0f0f1;font-size:12px;color:#1d2327;"><?php echo esc_html( $chip['label'] ); ?> <?php if ( '' !== $chip['note'] ) : ?><span style="color:#8a4d00;font-weight:600;"><?php echo esc_html( $chip['note'] ); ?></span><?php else : ?><span style="color:#a7aaad;">&#8226;&#8226;&#8226;&#8226;&#8226;</span><?php endif; ?></span>
 				<?php endforeach; ?>
 				<?php if ( $teaser['more'] > 0 ) : ?>
 					<span style="display:inline-block;margin:4px 4px 0 0;padding:2px 8px;border-radius:999px;background:#f0f0f1;font-size:12px;color:<?php echo esc_attr( $muted ); ?>;">+<?php echo esc_html( number_format_i18n( $teaser['more'] ) ); ?></span>

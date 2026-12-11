@@ -882,3 +882,106 @@
 		grid-template-columns: 1fr;
 	}
 }
+
+/* Missed leads card at the top of the dashboard (7.23.0) */
+
+.ccf-dash-top-leads {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 16px 32px;
+	margin: 16px 0 20px;
+	padding: 20px 24px;
+	background: #fff;
+	border: 1px solid #dcdcde;
+	border-left: 4px solid #2271b1;
+	border-radius: 8px;
+}
+
+.ccf-dash-top-leads.has-hot {
+	border-left-color: #d63638;
+}
+
+.ccf-dash-top-leads-main {
+	flex: 1 1 320px;
+	min-width: 0;
+}
+
+.ccf-dash-top-leads-side {
+	flex: 0 1 340px;
+}
+
+.ccf-dash-top-leads p {
+	margin: 0;
+}
+
+.ccf-dash-top-leads-title {
+	font-size: 14px;
+	font-weight: 600;
+	color: #1d2327;
+}
+
+.ccf-dash-top-leads-number {
+	margin: 4px 0 2px !important;
+	font-size: 40px;
+	font-weight: 700;
+	line-height: 1.1;
+	color: #1d2327;
+}
+
+.ccf-dash-top-leads-label {
+	color: #50575e;
+}
+
+.ccf-dash-top-leads-hot {
+	margin-top: 8px !important;
+	color: #50575e;
+}
+
+.ccf-dash-top-leads-headline {
+	margin-bottom: 10px !important;
+	font-size: 15px;
+	font-weight: 600;
+	color: #1d2327;
+}
+
+.ccf-dash-top-leads-expiring {
+	margin-bottom: 10px !important;
+	color: #b32d2e;
+}
+
+.ccf-dash-top-leads .ccf-dash-top-leads-cta {
+	display: block;
+	width: 100%;
+	text-align: center;
+}
+
+@media (max-width: 600px) {
+	.ccf-dash-top-leads {
+		padding: 16px;
+	}
+
+	.ccf-dash-top-leads-side {
+		flex-basis: 100%;
+	}
+}
+
+/* Answer facts on missed lead chips (7.23.0) */
+
+.ccf-dash-lead-note {
+	color: #8a4d00;
+	font-weight: 600;
+}
+
+.ccf-dash-top-leads-latest {
+	margin-top: 6px !important;
+	font-weight: 600;
+	color: #1d2327;
+}
+
+.ccf-dash-top-leads-recovered {
+	margin: 0 0 10px;
+	color: #00733a;
+	font-weight: 600;
+	font-size: 13px;
+}

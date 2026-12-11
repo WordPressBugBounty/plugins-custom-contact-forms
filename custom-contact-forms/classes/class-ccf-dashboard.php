@@ -136,6 +136,79 @@ class CCF_Dashboard {
 	}
 
 	/**
+	 * Missed leads card at the top of the dashboard (7.23.0). Shown only when
+	 * missed leads are waiting, so it is the first thing the owner sees.
+	 * With Pro it links to the Missed Leads list instead of the upgrade.
+	 */
+	private function render_leads_top() {
+		if ( ! class_exists( 'CCF_Leads' ) || ! CCF_Leads::ready() ) {
+			return;
+		}
+
+		$count = CCF_Leads::open_count();
+
+		if ( $count < 1 ) {
+			return;
+		}
+
+		$box  = $this->leads_box();
+		$pro  = ! empty( $box['pro'] );
+		$hot  = 0;
+		$open = CCF_Leads::query( array( 'status' => 'open', 'per_page' => 200 ) );
+
+		foreach ( (array) $open['rows'] as $lead ) {
+			if ( CCF_Leads::is_hot( $lead ) ) {
+				++$hot;
+			}
+		}
+
+		$expiring = $pro ? '' : CCF_Leads::expiring_text();
+		$url      = $pro ? $box['url'] : ccf_pro_url( 'dashboard-top', '/pricing/' );
+		?>
+		<div class="ccf-dash-top-leads<?php echo $hot ? ' has-hot' : ''; ?>">
+			<div class="ccf-dash-top-leads-main">
+				<p class="ccf-dash-top-leads-title">
+					<?php esc_html_e( 'Missed leads', 'custom-contact-forms' ); ?>
+					<?php if ( ! $pro ) : ?>
+						<span class="ccf-dash-pro"><?php esc_html_e( 'Pro', 'custom-contact-forms' ); ?></span>
+					<?php endif; ?>
+				</p>
+				<p class="ccf-dash-top-leads-number"><?php echo esc_html( number_format_i18n( $count ) ); ?></p>
+				<p class="ccf-dash-top-leads-label"><?php echo esc_html( _n( 'potential customer typed their email or phone number and left without sending', 'potential customers typed their email or phone number and left without sending', $count, 'custom-contact-forms' ) ); ?></p>
+				<?php $latest = CCF_Leads::latest_line(); ?>
+				<?php if ( '' !== $latest ) : ?>
+					<p class="ccf-dash-top-leads-latest"><?php echo esc_html( $latest ); ?></p>
+				<?php endif; ?>
+				<?php if ( $hot ) : ?>
+					<p class="ccf-dash-top-leads-hot">
+						<span class="ccf-dash-lead-hot"><?php esc_html_e( 'Hot', 'custom-contact-forms' ); ?></span>
+						<?php
+						/* translators: %s: number of hot leads */
+						echo esc_html( sprintf( _n( '%s left both an email and a phone number, or filled in most of the form.', '%s left both an email and a phone number, or filled in most of the form.', $hot, 'custom-contact-forms' ), number_format_i18n( $hot ) ) );
+						?>
+					</p>
+				<?php endif; ?>
+			</div>
+			<div class="ccf-dash-top-leads-side">
+				<p class="ccf-dash-top-leads-headline">
+					<?php echo esc_html( $pro ? __( 'They are waiting for a follow-up.', 'custom-contact-forms' ) : __( 'You could be missing real enquiries.', 'custom-contact-forms' ) ); ?>
+				</p>
+				<?php $recovered = $pro ? CCF_Leads::recovered_text() : ''; ?>
+				<?php if ( '' !== $recovered ) : ?>
+					<p class="ccf-dash-top-leads-recovered"><?php echo esc_html( $recovered ); ?></p>
+				<?php endif; ?>
+				<?php if ( '' !== $expiring ) : ?>
+					<p class="ccf-dash-top-leads-expiring"><?php echo esc_html( $expiring ); ?></p>
+				<?php endif; ?>
+				<a class="button button-primary button-hero ccf-dash-top-leads-cta" href="<?php echo esc_url( $url ); ?>"<?php echo $pro ? '' : ' target="_blank" rel="noopener"'; ?>>
+					<?php echo esc_html( $pro ? $box['cta'] : __( "See who you're missing with Pro", 'custom-contact-forms' ) ); ?>
+				</a>
+			</div>
+		</div>
+		<?php
+	}
+
+	/**
 	 * The Missed leads box. Free shows the count and what Pro adds; Custom
 	 * Contact Forms Pro replaces it with its own list (7.22.0).
 	 *
@@ -320,6 +393,8 @@ class CCF_Dashboard {
 				</div>
 			</div>
 			<hr class="wp-header-end">
+
+			<?php $this->render_leads_top(); ?>
 
 			<?php do_action( 'ccf_dashboard_top' ); ?>
 

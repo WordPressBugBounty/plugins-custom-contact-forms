@@ -4,7 +4,7 @@ Donate link: https://customformspro.com/
 Tags: contact form, form builder, custom form, spam protection, turnstile
 Requires at least: 5.0
 Tested up to: 7.1
-Stable tag: 7.22.2
+Stable tag: 7.23.0
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -293,6 +293,18 @@ The Custom Contact Forms widget on the WordPress Dashboard and the Forms Dashboa
 
 == Changelog ==
 
+= 7.23.0 =
+* New: Missed leads now show at the top of Forms > Dashboard and in the Custom Contact Forms widget on the WordPress Dashboard: how many people typed their email or phone number and left, who the latest one was ("Ryan tried to reach out 20 minutes ago") and how many are Hot. While missed leads are waiting, the widget moves to the top of the WordPress Dashboard, unless you have arranged your widgets yourself.
+* New: Missed lead previews show what each person did in a field, such as "wrote 42 words" or "picked an option", plus how long they spent on the form, where they stopped, where they came from and their device. What they typed stays hidden.
+* New: The missed leads email puts the person's first name in the subject line.
+* New: When someone picks an option in a field like "What can we help with?" or "Service", missed leads say what they wanted, for example "Jason wanted to ask about Teeth cleaning", and show the option they picked. Only your form's own options are shown, never what visitors typed.
+* New: Wedding RSVP template, with guest count, guest names, meal choice, dietary needs and a song request that only show when the guest accepts.
+* Tweak: Missed lead emails are checked every 15 minutes instead of every hour, so they arrive closer to on time.
+* Tweak: A short, dismissible tip about Missed Leads on the form edit screen.
+* Tweak: The Custom Contact Forms Pro banner now explains Missed Leads.
+* Tweak: Friendlier wording on the "How are we doing?" card that shows when your forms reach 10, 100, 500 and 1,000 entries. It now also shows above the Forms and Submissions list, but never next to another Custom Contact Forms banner.
+* Tweak: When someone you followed up with (with a recovery email or by marking them contacted in Custom Contact Forms Pro) sends the form after all, they are kept as Recovered, without what they typed, so Pro can count them. Everyone else is still removed when they send the form.
+
 = 7.22.2 =
 * Security: Users who cannot publish (such as Contributors) could publish a form and use the "create a post from each submission" setting to publish pages or posts. Forms they save now stay as drafts, only users who can publish can change the post creation settings, and posts created from submissions never get more than the form's author could do themselves. Found by Wordfence PRISM. Please update.
 * Security: Posts created from submissions can no longer set protected custom fields (names starting with an underscore).
@@ -514,6 +526,9 @@ The Custom Contact Forms widget on the WordPress Dashboard and the Forms Dashboa
 * [current_date_time] notification variable
 
 == Upgrade Notice ==
+
+= 7.23.0 =
+Missed leads now show at the top of your dashboards, with the latest person's first name, what they wanted to ask about and what they did on the form. Adds a Wedding RSVP template.
 
 = 7.22.2 =
 Security fix for sites that give people Contributor accounts. Please update.

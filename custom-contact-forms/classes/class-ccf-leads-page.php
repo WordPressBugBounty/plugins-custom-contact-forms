@@ -169,8 +169,14 @@ class CCF_Leads_Page {
 								</strong>
 								<span class="ccf-dash-lead-form"><?php echo esc_html( $teaser['form'] ); ?></span>
 								<span class="ccf-dash-lead-fields">
-									<?php foreach ( $teaser['fields'] as $label ) : ?>
-										<span class="ccf-dash-lead-field"><?php echo esc_html( $label ); ?> <span class="ccf-dash-lead-dots" aria-hidden="true">&#8226;&#8226;&#8226;&#8226;&#8226;</span></span>
+									<?php foreach ( $teaser['chips'] as $chip ) : ?>
+										<span class="ccf-dash-lead-field"><?php echo esc_html( $chip['label'] ); ?>
+											<?php if ( '' !== $chip['note'] ) : ?>
+												<span class="ccf-dash-lead-note"><?php echo esc_html( $chip['note'] ); ?></span>
+											<?php else : ?>
+												<span class="ccf-dash-lead-dots" aria-hidden="true">&#8226;&#8226;&#8226;&#8226;&#8226;</span>
+											<?php endif; ?>
+										</span>
 									<?php endforeach; ?>
 									<?php if ( $teaser['more'] > 0 ) : ?>
 										<span class="ccf-dash-lead-field is-more">+<?php echo esc_html( number_format_i18n( $teaser['more'] ) ); ?></span>

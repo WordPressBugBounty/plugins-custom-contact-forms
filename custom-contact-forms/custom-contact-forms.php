@@ -4,7 +4,7 @@
  * Plugin URI: https://customformspro.com/
  * Description: Build custom forms with a drag-and-drop builder. Saved entries, a forms dashboard, signatures, Mailchimp, webhooks, and modern spam protection.
  * Author: Dmitry Alexander
- * Version: 7.22.2
+ * Version: 7.23.0
  * Text Domain: custom-contact-forms
  * Domain Path: /languages
  * Author URI: https://oiopublisher.com/
@@ -23,7 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'CCF_VERSION', '7.22.2' );
+define( 'CCF_VERSION', '7.23.0' );
 define( 'CCF_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'CCF_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 
@@ -81,6 +81,7 @@ require_once CCF_PLUGIN_DIR . 'classes/class-ccf-left-alert.php';
 require_once CCF_PLUGIN_DIR . 'classes/class-ccf-leads.php';
 require_once CCF_PLUGIN_DIR . 'classes/class-ccf-lead-mail.php';
 require_once CCF_PLUGIN_DIR . 'classes/class-ccf-leads-page.php';
+require_once CCF_PLUGIN_DIR . 'classes/class-ccf-builder-tip.php';
 require_once CCF_PLUGIN_DIR . 'classes/class-ccf-integrations-page.php';
 require_once CCF_PLUGIN_DIR . 'classes/class-ccf-newsletter.php';
 require_once CCF_PLUGIN_DIR . 'classes/class-ccf-form-styles.php';
@@ -139,6 +140,7 @@ CCF_Left_Alert::factory();
 CCF_Leads::factory();
 CCF_Lead_Mail::factory();
 CCF_Leads_Page::factory();
+CCF_Builder_Tip::factory();
 if ( is_admin() ) {
 	CCF_Integrations_Page::factory();
 	CCF_Our_Plugins::factory();

@@ -15,7 +15,7 @@ class CCF_Pro_Notice {
 	/**
 	 * Option key storing permanent dismissal.
 	 */
-	const DISMISSED_OPTION = 'ccf_pro_notice_dismissed';
+	const DISMISSED_OPTION = 'ccf_leads_notice_dismissed';
 
 	/**
 	 * Setup hooks
@@ -31,6 +31,15 @@ class CCF_Pro_Notice {
 	 * Whether the notice should display.
 	 *
 	 * @since 7.13.1
+	 * @return bool
+	 */
+	public function is_showing() {
+		return $this->should_show();
+	}
+
+	/**
+	 * Whether the notice should display.
+	 *
 	 * @return bool
 	 */
 	private function should_show() {
@@ -58,6 +67,17 @@ class CCF_Pro_Notice {
 			return false;
 		}
 
+		// On the Forms dashboard and the WordPress Dashboard, the Missed leads
+		// card takes this notice's place whenever missed leads are waiting (7.23.0).
+		if ( $screen && in_array( $screen->id, array( 'ccf_form_page_ccf-dashboard', 'dashboard' ), true ) && class_exists( 'CCF_Leads' ) && CCF_Leads::ready() && CCF_Leads::open_count() > 0 ) {
+			return false;
+		}
+
+		// The Missed Leads page already says all of this.
+		if ( $screen && 'ccf_form_page_ccfp-possible-leads' === $screen->id ) {
+			return false;
+		}
+
 		return true;
 	}
 
@@ -71,8 +91,8 @@ class CCF_Pro_Notice {
 			return;
 		}
 
-		$pro_url  = ccf_pro_url( 'admin-notice' );
-		$news_url = ccf_pro_url( 'admin-notice-announcement', '/introducing-custom-contact-forms-pro/' );
+		$pro_url   = ccf_pro_url( 'admin-notice' );
+		$leads_url = class_exists( 'CCF_Leads_Page' ) ? CCF_Leads_Page::url() : $pro_url;
 		$nonce    = wp_create_nonce( 'ccf_dismiss_pro_notice' );
 		?>
 		<div class="notice ccf-pro-notice" id="ccf-pro-notice">
@@ -96,26 +116,18 @@ class CCF_Pro_Notice {
 			</style>
 			<div class="ccf-pn-inner">
 				<div class="ccf-pn-main">
-					<h2><?php esc_html_e( 'Your forms can take payments now', 'custom-contact-forms' ); ?><span class="ccf-pn-badge"><?php esc_html_e( 'New', 'custom-contact-forms' ); ?></span></h2>
-					<p><?php esc_html_e( 'Custom Contact Forms Pro adds paid-form superpowers to the builder you already use, with no e-commerce stack required.', 'custom-contact-forms' ); ?></p>
+					<h2><?php esc_html_e( 'Know when someone starts your form and leaves', 'custom-contact-forms' ); ?><span class="ccf-pn-badge"><?php esc_html_e( 'New', 'custom-contact-forms' ); ?></span></h2>
+					<p><?php esc_html_e( 'Custom Contact Forms saves people who type their email or phone number and leave without sending. Custom Contact Forms Pro shows you who they are and emails them a link to finish.', 'custom-contact-forms' ); ?></p>
 					<ul class="ccf-pn-feats">
-						<li><?php esc_html_e( 'Stripe and PayPal payments on the form', 'custom-contact-forms' ); ?></li>
-						<li><?php esc_html_e( 'Signed agreements and waivers', 'custom-contact-forms' ); ?></li>
-						<li><?php esc_html_e( 'PDF receipts', 'custom-contact-forms' ); ?></li>
-						<li><?php esc_html_e( 'Multi-step forms with a progress bar', 'custom-contact-forms' ); ?></li>
+						<li><?php esc_html_e( 'Hot lead alerts', 'custom-contact-forms' ); ?></li>
+						<li><?php esc_html_e( 'Recovery email with a link to finish', 'custom-contact-forms' ); ?></li>
+						<li><?php esc_html_e( 'Reply to entries from WordPress', 'custom-contact-forms' ); ?></li>
+						<li><?php esc_html_e( 'Stripe and PayPal payments', 'custom-contact-forms' ); ?></li>
 					</ul>
 				</div>
 				<div class="ccf-pn-actions">
-					<a class="ccf-pn-btn" href="<?php echo esc_url( $pro_url ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Explore Pro', 'custom-contact-forms' ); ?></a>
-					<a class="ccf-pn-link" href="<?php echo esc_url( $news_url ); ?>" target="_blank" rel="noopener"><?php
-					// Derived from the version constant so this cannot go stale
-					// again - a hardcoded "7.14" survived several releases.
-					printf(
-						/* translators: %s: plugin version, e.g. 7.16 */
-						esc_html__( "See what's new in %s", 'custom-contact-forms' ),
-						esc_html( implode( '.', array_slice( explode( '.', CCF_VERSION ), 0, 2 ) ) )
-					);
-					?></a>
+					<a class="ccf-pn-btn" href="<?php echo esc_url( $leads_url ); ?>"><?php esc_html_e( 'See Missed Leads', 'custom-contact-forms' ); ?></a>
+					<a class="ccf-pn-link" href="<?php echo esc_url( $pro_url ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Explore Pro', 'custom-contact-forms' ); ?></a>
 				</div>
 			</div>
 			<button type="button" class="ccf-pn-dismiss" aria-label="<?php esc_attr_e( 'Dismiss this notice', 'custom-contact-forms' ); ?>">&#10005;</button>

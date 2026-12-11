@@ -37,6 +37,16 @@ class CCF_Leads {
 	/**
 	 * Field types that may be saved. Everything else is left out.
 	 */
+	/**
+	 * Bit set in "notified" once a recovery email was sent (Pro, 7.22.1).
+	 */
+	const RECOVERY_SENT = 2;
+
+	/**
+	 * Option logging when leads were recovered (time, form), 7.23.0.
+	 */
+	const RECOVERED_OPTION = 'ccf_leads_recovered';
+
 	const SAVE_TYPES = array( 'single-line-text', 'paragraph-text', 'email', 'name', 'phone', 'address', 'website', 'dropdown', 'radio', 'checkboxes', 'date', 'datetime', 'rating', 'slider' );
 
 	/**
@@ -234,6 +244,22 @@ class CCF_Leads {
 				'type'  => $type,
 				'label' => '' !== $label ? $label : $slug,
 			);
+
+			// 7.23.0: the options of choice fields, value => label.
+			if ( in_array( $type, array( 'dropdown', 'radio', 'checkboxes' ), true ) ) {
+				$choices = array();
+
+				foreach ( (array) get_post_meta( $field_id, 'ccf_attached_choices', true ) as $choice_id ) {
+					$choice_label = trim( (string) get_post_meta( (int) $choice_id, 'ccf_choice_label', true ) );
+					$choice_value = trim( (string) get_post_meta( (int) $choice_id, 'ccf_choice_value', true ) );
+
+					if ( '' !== $choice_label || '' !== $choice_value ) {
+						$choices[ '' !== $choice_value ? $choice_value : $choice_label ] = '' !== $choice_label ? $choice_label : $choice_value;
+					}
+				}
+
+				$out[ $slug ]['choices'] = $choices;
+			}
 		}
 
 		return $out;
@@ -683,12 +709,15 @@ class CCF_Leads {
 		}
 
 		$table = self::table();
+		$where = array();
+		$vars  = array();
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified by the form handler.
 		$token = isset( $_POST['ccf_lead_token'] ) ? sanitize_key( wp_unslash( $_POST['ccf_lead_token'] ) ) : '';
 
 		if ( preg_match( '/^[a-f0-9]{32}$/', $token ) ) {
-			$wpdb->delete( $table, array( 'token' => $token ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$where[] = 'token = %s';
+			$vars[]  = $token;
 		}
 
 		$data = get_post_meta( $submission_id, 'ccf_submission_data', true );
@@ -699,13 +728,90 @@ class CCF_Leads {
 			}
 
 			if ( 'email' === $field['type'] && is_email( $data[ $slug ] ) ) {
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery
-				$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE form_id = %d AND email = %s AND status = 'open'", (int) $form_id, $data[ $slug ] ) );
+				$where[] = '(form_id = %d AND email = %s)';
+				array_push( $vars, (int) $form_id, $data[ $slug ] );
 			} elseif ( self::is_phone_field( $field ) && self::valid_phone( $data[ $slug ] ) ) {
-				// phpcs:ignore WordPress.DB.DirectDatabaseQuery
-				$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE form_id = %d AND phone = %s AND status = 'open'", (int) $form_id, substr( $data[ $slug ], 0, 60 ) ) );
+				$where[] = '(form_id = %d AND phone = %s)';
+				array_push( $vars, (int) $form_id, substr( $data[ $slug ], 0, 60 ) );
 			}
 		}
+
+		if ( ! $where ) {
+			return;
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$leads = $wpdb->get_results( $wpdb->prepare( "SELECT id, form_id, status, notified FROM {$table} WHERE status IN ('open','contacted') AND (" . implode( ' OR ', $where ) . ')', $vars ) );
+
+		foreach ( (array) $leads as $lead ) {
+			// 7.23.0: a lead someone followed up on (a recovery email was
+			// sent, or it was marked as contacted) and who then sent the
+			// form is recovered. What they typed is cleared, since the entry
+			// now holds it. Leads who came back on their own are deleted.
+			if ( ( (int) $lead->notified & self::RECOVERY_SENT ) || 'contacted' === $lead->status ) {
+				$wpdb->update( $table, array( 'status' => 'recovered', 'data' => '[]', 'raw' => null, 'updated' => gmdate( 'Y-m-d H:i:s' ) ), array( 'id' => (int) $lead->id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+				self::log_recovered( (int) $lead->form_id );
+			} else {
+				$wpdb->delete( $table, array( 'id' => (int) $lead->id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			}
+		}
+	}
+
+	/**
+	 * Remember that a lead was recovered: just the time and form, nothing
+	 * the visitor typed, kept for a year (7.23.0).
+	 *
+	 * @param int $form_id Form ID.
+	 */
+	private static function log_recovered( $form_id ) {
+		$log    = (array) get_option( self::RECOVERED_OPTION, array() );
+		$cutoff = time() - YEAR_IN_SECONDS;
+		$log    = array_values(
+			array_filter(
+				$log,
+				function ( $entry ) use ( $cutoff ) {
+					return is_array( $entry ) && isset( $entry[0] ) && (int) $entry[0] >= $cutoff;
+				}
+			)
+		);
+		$log[]  = array( time(), (int) $form_id );
+
+		update_option( self::RECOVERED_OPTION, array_slice( $log, -1000 ), false );
+	}
+
+	/**
+	 * Leads recovered in the last few days (7.23.0).
+	 *
+	 * @param int $days Days to look back.
+	 * @return int
+	 */
+	public static function recovered_count( $days = 30 ) {
+		$since = time() - max( 1, (int) $days ) * DAY_IN_SECONDS;
+		$count = 0;
+
+		foreach ( (array) get_option( self::RECOVERED_OPTION, array() ) as $entry ) {
+			if ( is_array( $entry ) && isset( $entry[0] ) && (int) $entry[0] >= $since ) {
+				++$count;
+			}
+		}
+
+		return $count;
+	}
+
+	/**
+	 * "N recovered in the last 30 days", or empty when none (7.23.0).
+	 *
+	 * @return string
+	 */
+	public static function recovered_text() {
+		$count = self::recovered_count( 30 );
+
+		if ( ! $count ) {
+			return '';
+		}
+
+		/* translators: %s: number of people */
+		return sprintf( _n( '%s missed lead came back and sent the form in the last 30 days.', '%s missed leads came back and sent the form in the last 30 days.', $count, 'custom-contact-forms' ), number_format_i18n( $count ) );
 	}
 
 	/* --------------------------------------------------------------------- */
@@ -716,27 +822,38 @@ class CCF_Leads {
 	 * Leads ready to show: open or contacted, and quiet for a while (someone
 	 * still typing is not a lost lead yet).
 	 *
-	 * @param array $args status (open|contacted|all), form_id, page, per_page.
+	 * @param array $args status (open|contacted|recovered|all), form_id, page,
+	 *                    per_page, min_id, search (name, email or phone).
 	 * @return array rows and total.
 	 */
 	public static function query( $args = array() ) {
 		global $wpdb;
 
-		$args = wp_parse_args( $args, array( 'status' => 'open', 'form_id' => 0, 'page' => 1, 'per_page' => 50, 'min_id' => 0 ) );
+		$args = wp_parse_args( $args, array( 'status' => 'open', 'form_id' => 0, 'page' => 1, 'per_page' => 50, 'min_id' => 0, 'search' => '' ) );
 
 		if ( ! self::ready() ) {
 			return array( 'rows' => array(), 'total' => 0 );
 		}
 
 		$table = self::table();
-		$where = array( 'updated <= %s' );
+		// Someone still typing is not a lost lead yet; recovered ones show at once.
+		$where = array( "(status = 'recovered' OR updated <= %s)" );
 		$vars  = array( gmdate( 'Y-m-d H:i:s', time() - self::QUIET_MINUTES * MINUTE_IN_SECONDS ) );
 
-		if ( in_array( $args['status'], array( 'open', 'contacted' ), true ) ) {
+		if ( in_array( $args['status'], array( 'open', 'contacted', 'recovered' ), true ) ) {
 			$where[] = 'status = %s';
 			$vars[]  = $args['status'];
 		} else {
-			$where[] = "status IN ('open','contacted')";
+			$where[] = "status IN ('open','contacted','recovered')";
+		}
+
+		// 7.23.0: search by name, email or phone number.
+		$search = trim( (string) $args['search'] );
+
+		if ( '' !== $search ) {
+			$like    = '%' . $wpdb->esc_like( substr( $search, 0, 100 ) ) . '%';
+			$where[] = '(name LIKE %s OR email LIKE %s OR phone LIKE %s)';
+			array_push( $vars, $like, $like, $like );
 		}
 
 		if ( $args['form_id'] ) {
@@ -811,13 +928,190 @@ class CCF_Leads {
 	}
 
 	/**
+	 * One line about the newest missed lead for the dashboard cards (7.23.0),
+	 * like "Latest: Ryan tried to reach out 12 mins ago".
+	 *
+	 * @return string
+	 */
+	public static function latest_line() {
+		$latest = self::teasers( 1 );
+
+		if ( empty( $latest ) ) {
+			return '';
+		}
+
+		$lead = self::query( array( 'status' => 'open', 'per_page' => 1 ) );
+		$when = ! empty( $lead['rows'] ) ? strtotime( $lead['rows'][0]->updated . ' UTC' ) : 0;
+
+		return $when
+			/* translators: 1: like "Ryan tried to reach out", 2: time, like "12 mins" */
+			? sprintf( __( 'Latest: %1$s %2$s ago', 'custom-contact-forms' ), $latest[0]['headline'], human_time_diff( $when ) )
+			/* translators: %s: like "Ryan tried to reach out" */
+			: sprintf( __( 'Latest: %s', 'custom-contact-forms' ), $latest[0]['headline'] );
+	}
+
+	/**
+	 * A visitor's first name, safe to show in the free plugin's teasers and
+	 * emails (7.23.0): the first word of the name they typed, letters only,
+	 * at most 24 characters. Anything that looks like a link, an email
+	 * address, numbers or code returns empty, so it falls back to "Someone".
+	 *
+	 * @param string $name Name as typed.
+	 * @return string
+	 */
+	public static function first_name( $name ) {
+		$name = trim( wp_strip_all_tags( (string) $name ) );
+
+		if ( '' === $name || preg_match( '#[@/:\\\\<>{}\[\]=_|~^$%*+\d]|www\.|https?#iu', $name ) ) {
+			return '';
+		}
+
+		$parts = preg_split( '/[\s,]+/u', $name, -1, PREG_SPLIT_NO_EMPTY );
+
+		// Skip a title like "Dr." or "Mrs" when a name follows it.
+		if ( count( $parts ) > 1 && preg_match( '/^(mr|mrs|ms|miss|mx|dr|prof|sir|rev)\.?$/i', $parts[0] ) ) {
+			array_shift( $parts );
+		}
+
+		$first = trim( (string) $parts[0], " .;'-" );
+
+		if ( '' === $first || ! preg_match( "/^\\p{L}[\\p{L}'\\-]{0,23}$/u", $first ) ) {
+			return '';
+		}
+
+		// Tidy ALL CAPS or all lower case; keep names like McKenzie as typed.
+		if ( function_exists( 'mb_convert_case' ) && ( mb_strtolower( $first ) === $first || mb_strtoupper( $first ) === $first ) ) {
+			$first = mb_convert_case( mb_strtolower( $first ), MB_CASE_TITLE );
+		}
+
+		return $first;
+	}
+
+	/**
+	 * A fact about an answer without the answer itself (7.23.0): how many
+	 * words were written, or that an option, date or rating was picked.
+	 * Empty for short answers like a name or an email address.
+	 *
+	 * @param string $type  Field type.
+	 * @param string $label Field label.
+	 * @param mixed  $value Saved answer.
+	 * @return string
+	 */
+	public static function answer_note( $type, $label, $value, $choices = array() ) {
+		switch ( $type ) {
+			case 'dropdown':
+			case 'radio':
+				$picked = self::picked_option( $value, $choices );
+
+				return '' !== $picked
+					/* translators: %s: the option the visitor picked */
+					? sprintf( __( 'picked "%s"', 'custom-contact-forms' ), $picked )
+					: __( 'picked an option', 'custom-contact-forms' );
+			case 'checkboxes':
+				return __( 'ticked options', 'custom-contact-forms' );
+			case 'date':
+			case 'datetime':
+				return __( 'picked a date', 'custom-contact-forms' );
+			case 'rating':
+				return __( 'gave a rating', 'custom-contact-forms' );
+			case 'slider':
+				return __( 'set a value', 'custom-contact-forms' );
+			case 'paragraph-text':
+			case 'single-line-text':
+				if ( 'single-line-text' === $type && ( preg_match( '/\bname\b/i', $label ) || preg_match( self::PHONE_LABEL, $label ) ) ) {
+					return '';
+				}
+
+				$words = count( preg_split( '/\s+/u', trim( (string) $value ), -1, PREG_SPLIT_NO_EMPTY ) );
+
+				if ( 'paragraph-text' === $type ? $words > 0 : $words >= 4 ) {
+					/* translators: %s: number of words */
+					return sprintf( _n( 'wrote %s word', 'wrote %s words', $words, 'custom-contact-forms' ), number_format_i18n( $words ) );
+				}
+
+				return '';
+		}
+
+		return '';
+	}
+
+	/**
+	 * The label of the option a visitor picked, only when it is one of the
+	 * field's own options (so it is never something they typed), 7.23.0.
+	 *
+	 * @param mixed $value   Saved answer.
+	 * @param array $choices Field options, value => label.
+	 * @return string Empty when unknown or too long.
+	 */
+	public static function picked_option( $value, $choices ) {
+		$value = trim( (string) ( is_array( $value ) ? reset( $value ) : $value ) );
+
+		if ( '' === $value || empty( $choices ) ) {
+			return '';
+		}
+
+		if ( isset( $choices[ $value ] ) ) {
+			$label = $choices[ $value ];
+		} elseif ( in_array( $value, $choices, true ) ) {
+			$label = $value;
+		} else {
+			return '';
+		}
+
+		$label = trim( wp_strip_all_tags( (string) $label ) );
+
+		return mb_strlen( $label ) <= 40 ? $label : '';
+	}
+
+	/**
+	 * What the visitor wanted to ask about (7.23.0): the option they picked in
+	 * a dropdown or radio field whose label asks what they need, like
+	 * "What can we help with?" or "Service". Fields such as "How did you hear
+	 * about us?" are skipped.
+	 *
+	 * @param array $data   Saved answers, label => value.
+	 * @param array $fields From form_fields().
+	 * @return string Empty when there is none.
+	 */
+	public static function topic( $data, $fields ) {
+		$asks = '/servic|help|interest|inquir|enquir|topic|reason|regarding|subject|need|looking|treatment|procedure|project|category|department|appointment|request|about|type of|what (do|can|would)/i';
+		$skip = '/hear|found|find us|refer|source|how did|attend|budget|time|date|day|contact (method|by|me)|prefer|best way|country|state|gender|age|title|salutation|yes|agree|consent/i';
+
+		/**
+		 * Change which field labels count as "what they asked about".
+		 *
+		 * @param array $patterns asks and skip regular expressions.
+		 */
+		$patterns = apply_filters( 'ccf_leads_topic_patterns', array( 'asks' => $asks, 'skip' => $skip ) );
+
+		foreach ( $fields as $field ) {
+			if ( ! in_array( $field['type'], array( 'dropdown', 'radio' ), true ) || ! isset( $data[ $field['label'] ] ) ) {
+				continue;
+			}
+
+			if ( ! preg_match( $patterns['asks'], $field['label'] ) || preg_match( $patterns['skip'], $field['label'] ) ) {
+				continue;
+			}
+
+			$picked = self::picked_option( $data[ $field['label'] ], isset( $field['choices'] ) ? $field['choices'] : array() );
+
+			if ( '' !== $picked ) {
+				return $picked;
+			}
+		}
+
+		return '';
+	}
+
+	/**
 	 * The latest missed leads without anything the visitor typed: how many
 	 * fields they filled, which ones (labels only), the form, when, where
 	 * from and on what device. Used by the free dashboard and emails.
 	 *
 	 * @param int   $limit Number of leads.
 	 * @param array $args  Extra query() arguments, like min_id.
-	 * @return array Each: id, headline, form, fields (labels), more, meta, contact, hot.
+	 * @return array Each: id, name (first name or empty), headline, form, fields
+	 *               (labels), chips (label and note), more, meta, contact, hot.
 	 */
 	public static function teasers( $limit = 3, $args = array() ) {
 		$result  = self::query( array_merge( (array) $args, array( 'status' => 'open', 'per_page' => max( 1, (int) $limit ) ) ) );
@@ -830,19 +1124,65 @@ class CCF_Leads {
 
 		foreach ( $result['rows'] as $lead ) {
 			$data   = json_decode( (string) $lead->data, true );
-			$labels = is_array( $data ) ? array_map( 'strval', array_keys( $data ) ) : array();
+			$data   = is_array( $data ) ? $data : array();
+			$labels = array_map( 'strval', array_keys( $data ) );
+			$fields = self::form_fields( (int) $lead->form_id );
 			$filled = count( $labels );
-			$total  = max( $filled, count( self::form_fields( (int) $lead->form_id ) ) );
+			$total  = max( $filled, count( $fields ) );
+			$first  = self::first_name( (string) $lead->name );
+
+			// 7.23.0: the person's first name (or "Someone") as the headline,
+			// with what they wanted to ask about when they picked it.
+			$topic = self::topic( $data, $fields );
+
+			if ( '' !== $topic ) {
+				$headline = '' !== $first
+					/* translators: 1: the visitor's first name, 2: the option they picked, like Teeth cleaning */
+					? sprintf( __( '%1$s wanted to ask about %2$s', 'custom-contact-forms' ), $first, $topic )
+					/* translators: %s: the option they picked, like Teeth cleaning */
+					: sprintf( __( 'Someone wanted to ask about %s', 'custom-contact-forms' ), $topic );
+			} else {
+				$headline = '' !== $first
+					/* translators: %s: the visitor's first name */
+					? sprintf( __( '%s tried to reach out', 'custom-contact-forms' ), $first )
+					: __( 'Someone tried to reach out', 'custom-contact-forms' );
+			}
 
 			if ( $filled >= $total ) {
 				/* translators: %s: number of fields */
-				$headline = sprintf( _n( 'Someone filled in %s field and left', 'Someone filled in all %s fields and left', $total, 'custom-contact-forms' ), number_format_i18n( $total ) );
+				$filled_text = sprintf( _n( 'Filled in %s field', 'Filled in all %s fields', $total, 'custom-contact-forms' ), number_format_i18n( $total ) );
 			} else {
 				/* translators: 1: fields filled in, 2: fields on the form */
-				$headline = sprintf( __( 'Someone filled in %1$s of %2$s fields and left', 'custom-contact-forms' ), number_format_i18n( $filled ), number_format_i18n( $total ) );
+				$filled_text = sprintf( __( 'Filled in %1$s of %2$s fields', 'custom-contact-forms' ), number_format_i18n( $filled ), number_format_i18n( $total ) );
 			}
 
-			$meta = array();
+			// Facts about each answer, never the answer itself.
+			$types   = array();
+			$options = array();
+
+			foreach ( $fields as $field ) {
+				$types[ $field['label'] ]   = $field['type'];
+				$options[ $field['label'] ] = isset( $field['choices'] ) ? $field['choices'] : array();
+			}
+
+			$chips = array();
+
+			foreach ( array_slice( $labels, 0, 6 ) as $label ) {
+				$chips[] = array(
+					'label' => $label,
+					'note'  => self::answer_note( isset( $types[ $label ] ) ? $types[ $label ] : '', $label, $data[ $label ], isset( $options[ $label ] ) ? $options[ $label ] : array() ),
+				);
+			}
+
+			$meta = array( $filled_text );
+
+			$started = strtotime( $lead->created . ' UTC' );
+			$typed   = strtotime( $lead->updated . ' UTC' );
+
+			if ( $started && $typed && $typed - $started >= MINUTE_IN_SECONDS ) {
+				/* translators: %s: time, like "3 mins" */
+				$meta[] = sprintf( __( 'on the form for %s', 'custom-contact-forms' ), human_time_diff( $started, $typed ) );
+			}
 
 			if ( '' !== (string) $lead->last_field ) {
 				/* translators: %s: field label */
@@ -861,17 +1201,20 @@ class CCF_Leads {
 			}
 
 			/* translators: %s: time, like "2 hours" */
-			$meta[] = sprintf( __( '%s ago', 'custom-contact-forms' ), human_time_diff( strtotime( $lead->updated . ' UTC' ) ) );
+			$meta[] = sprintf( __( '%s ago', 'custom-contact-forms' ), human_time_diff( $typed ? $typed : time() ) );
 
 			$title = get_the_title( (int) $lead->form_id );
 
 			$out[] = array(
 				'id'       => (int) $lead->id,
 				'hot'      => self::is_hot( $lead ),
+				'name'     => $first,
+				'topic'    => $topic,
 				'contact'  => self::contact_text( $lead ),
 				'headline' => $headline,
 				'form'     => '' !== $title ? $title : __( '(no title)', 'custom-contact-forms' ),
 				'fields'   => array_slice( $labels, 0, 6 ),
+				'chips'    => $chips,
 				'more'     => max( 0, $filled - 6 ),
 				'meta'     => implode( ' · ', $meta ),
 			);
@@ -934,11 +1277,25 @@ class CCF_Leads {
 		}
 
 		if ( isset( $input['alert_email'] ) ) {
-			$current['alert_email'] = is_email( $input['alert_email'] ) ? sanitize_email( $input['alert_email'] ) : '';
+			$emails = array();
+			foreach ( preg_split( '/[\s,;]+/', (string) $input['alert_email'], -1, PREG_SPLIT_NO_EMPTY ) as $email ) {
+				if ( is_email( $email ) ) {
+					$emails[] = sanitize_email( $email );
+				}
+			}
+			$current['alert_email'] = implode( ', ', array_slice( array_unique( $emails ), 0, 5 ) );
 		}
 
 		if ( isset( $input['country'] ) ) {
 			$current['country'] = empty( $input['country'] ) ? 0 : 1;
+		}
+
+		if ( isset( $input['recovery_subject'] ) ) {
+			$current['recovery_subject'] = sanitize_text_field( $input['recovery_subject'] );
+		}
+
+		if ( isset( $input['recovery_message'] ) ) {
+			$current['recovery_message'] = sanitize_textarea_field( $input['recovery_message'] );
 		}
 
 		if ( isset( $input['excluded'] ) ) {

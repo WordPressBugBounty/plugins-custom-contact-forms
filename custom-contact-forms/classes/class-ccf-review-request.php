@@ -72,6 +72,7 @@ class CCF_Review_Request {
 	 */
 	public function setup() {
 		add_action( 'ccf_dashboard_top', array( $this, 'render_card' ) );
+		add_action( 'admin_notices', array( $this, 'render_list_card' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue' ) );
 		add_action( 'wp_ajax_ccf_review_response', array( $this, 'handle_response' ) );
 		add_filter( 'admin_footer_text', array( $this, 'footer_text' ), 20 );
@@ -145,13 +146,63 @@ class CCF_Review_Request {
 	}
 
 	/**
-	 * Card script, on the Forms dashboard only.
+	 * Whether this is the Forms and Submissions list and the card may show
+	 * there (7.23.0): only when no Pro or sale banner is on the page, so the
+	 * screen never shows two requests at once.
+	 *
+	 * @return bool
+	 */
+	private function on_forms_list() {
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+
+		if ( ! $screen || 'edit-ccf_form' !== $screen->id ) {
+			return false;
+		}
+
+		if ( class_exists( 'CCF_Sale_Banner' ) && CCF_Sale_Banner::factory()->is_showing() ) {
+			return false;
+		}
+
+		if ( class_exists( 'CCF_Pro_Notice' ) && CCF_Pro_Notice::factory()->is_showing() ) {
+			return false;
+		}
+
+		// The one-time automatic updates prompt goes first.
+		if ( class_exists( 'CCF_Auto_Updates' ) && CCF_Auto_Updates::can_enable() && ! CCF_Auto_Updates::is_enabled() && ! get_user_meta( get_current_user_id(), CCF_Auto_Updates::DISMISSED_META, true ) ) {
+			return false;
+		}
+
+		return true;
+	}
+
+	/**
+	 * The card above the Forms and Submissions list (7.23.0).
+	 */
+	public function render_list_card() {
+		if ( ! $this->on_forms_list() || ! $this->current_milestone() ) {
+			return;
+		}
+
+		echo '<div class="ccf-rate-wrap" style="margin:16px 20px 0 2px;">';
+		$this->render_card();
+		echo '</div>';
+	}
+
+	/**
+	 * Card script and styles, on the Forms dashboard and the Forms and
+	 * Submissions list.
 	 *
 	 * @param string $hook Current admin page.
 	 */
 	public function enqueue( $hook ) {
-		if ( false === strpos( $hook, 'ccf-dashboard' ) || ! $this->current_milestone() ) {
+		$list = 'edit.php' === $hook && $this->on_forms_list();
+
+		if ( ( false === strpos( $hook, 'ccf-dashboard' ) && ! $list ) || ! $this->current_milestone() ) {
 			return;
+		}
+
+		if ( $list ) {
+			wp_enqueue_style( 'ccf-dashboard', plugins_url( '/build/css/ccf-dashboard.css', dirname( __FILE__ ) ), array(), CCF_VERSION );
 		}
 
 		wp_enqueue_script( 'ccf-review-card', plugins_url( '/assets/js/ccf-review-card.js', dirname( __FILE__ ) ), array(), CCF_VERSION, true );
@@ -189,16 +240,11 @@ class CCF_Review_Request {
 			<button type="button" class="ccf-rate-close" data-ccf-rate="later" aria-label="<?php esc_attr_e( 'Dismiss', 'custom-contact-forms' ); ?>">&times;</button>
 
 			<div class="ccf-rate-ask">
-				<h2 id="ccf-rate-title">
-					<?php
-					/* translators: %s: number of entries, such as 100 */
-					echo esc_html( sprintf( __( '%s entries and counting', 'custom-contact-forms' ), $count ) );
-					?>
-				</h2>
+				<h2 id="ccf-rate-title"><?php esc_html_e( "Hey, it's Dmitry", 'custom-contact-forms' ); ?></h2>
 				<p>
 					<?php
 					/* translators: %s: number of entries, such as 100 */
-					echo esc_html( sprintf( __( "That's %s messages, bookings and signups your forms caught for you. How is Custom Contact Forms working out?", 'custom-contact-forms' ), $count ) );
+					echo esc_html( sprintf( __( "Your forms just passed %s entries. How's Custom Contact Forms treating you?", 'custom-contact-forms' ), $count ) );
 					?>
 				</p>
 				<div class="ccf-rate-stars" role="group" aria-label="<?php esc_attr_e( 'Your rating', 'custom-contact-forms' ); ?>">
@@ -213,8 +259,8 @@ class CCF_Review_Request {
 			</div>
 
 			<div class="ccf-rate-happy" hidden>
-				<h2><?php esc_html_e( 'Glad it is pulling its weight.', 'custom-contact-forms' ); ?></h2>
-				<p><?php esc_html_e( 'Would you share that on WordPress.org? A few words help other site owners find Custom Contact Forms, and help us keep it free.', 'custom-contact-forms' ); ?></p>
+				<h2><?php esc_html_e( 'Glad to hear it!', 'custom-contact-forms' ); ?></h2>
+				<p><?php esc_html_e( 'Mind leaving a review on WordPress.org? It helps a lot. Thank you!', 'custom-contact-forms' ); ?></p>
 				<label class="screen-reader-text" for="ccf-rate-happy-text"><?php esc_html_e( 'Your review', 'custom-contact-forms' ); ?></label>
 				<textarea id="ccf-rate-happy-text" rows="3" placeholder="<?php esc_attr_e( 'What do you like most about it?', 'custom-contact-forms' ); ?>"></textarea>
 				<p class="ccf-rate-actions">

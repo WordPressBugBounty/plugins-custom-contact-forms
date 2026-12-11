@@ -435,6 +435,95 @@ class CCF_Form_Templates {
 				),
 			),
 
+			// 7.23.0. Guest, meal and song questions only show for guests who accept.
+			'wedding-rsvp' => array(
+				'title'       => __( 'Wedding RSVP', 'custom-contact-forms' ),
+				'description' => __( 'Please let us know if you can join us.', 'custom-contact-forms' ),
+				'icon'        => 'heart',
+				'button_text' => __( 'Send RSVP', 'custom-contact-forms' ),
+				'fields'      => array(
+					array(
+						'type'     => 'name',
+						'slug'     => 'name-1',
+						'label'    => __( 'Your Name', 'custom-contact-forms' ),
+						'required' => true,
+						'width'    => 'half',
+					),
+					array(
+						'type'     => 'email',
+						'slug'     => 'email-2',
+						'label'    => __( 'Email', 'custom-contact-forms' ),
+						'required' => true,
+						'width'    => 'half',
+					),
+					array(
+						'type'     => 'radio',
+						'slug'     => 'attending-3',
+						'label'    => __( 'Will you be attending?', 'custom-contact-forms' ),
+						'required' => true,
+						'choices'  => array(
+							array( 'label' => __( 'Accepts with pleasure', 'custom-contact-forms' ) ),
+							array( 'label' => __( 'Declines with regret', 'custom-contact-forms' ) ),
+						),
+					),
+					array(
+						'type'    => 'dropdown',
+						'slug'    => 'guests-4',
+						'label'   => __( 'Number of guests, including you', 'custom-contact-forms' ),
+						'width'   => 'half',
+						'choices' => array(
+							array( 'label' => '1' ),
+							array( 'label' => '2' ),
+							array( 'label' => '3' ),
+							array( 'label' => '4' ),
+							array( 'label' => '5' ),
+						),
+						'conditionals'     => array( array( 'field' => 'attending-3', 'compare' => 'is', 'value' => __( 'Accepts with pleasure', 'custom-contact-forms' ) ) ),
+						'conditional_type' => 'show',
+					),
+					array(
+						'type'        => 'single-line-text',
+						'slug'        => 'guest-names-5',
+						'label'       => __( 'Names of your guests', 'custom-contact-forms' ),
+						'width'       => 'half',
+						'conditionals'     => array( array( 'field' => 'attending-3', 'compare' => 'is', 'value' => __( 'Accepts with pleasure', 'custom-contact-forms' ) ) ),
+						'conditional_type' => 'show',
+					),
+					array(
+						'type'    => 'radio',
+						'slug'    => 'meal-6',
+						'label'   => __( 'Meal choice', 'custom-contact-forms' ),
+						'choices' => array(
+							array( 'label' => __( 'Beef', 'custom-contact-forms' ) ),
+							array( 'label' => __( 'Chicken', 'custom-contact-forms' ) ),
+							array( 'label' => __( 'Fish', 'custom-contact-forms' ) ),
+							array( 'label' => __( 'Vegetarian', 'custom-contact-forms' ) ),
+						),
+						'conditionals'     => array( array( 'field' => 'attending-3', 'compare' => 'is', 'value' => __( 'Accepts with pleasure', 'custom-contact-forms' ) ) ),
+						'conditional_type' => 'show',
+					),
+					array(
+						'type'  => 'single-line-text',
+						'slug'  => 'dietary-7',
+						'label' => __( 'Allergies or dietary needs', 'custom-contact-forms' ),
+						'conditionals'     => array( array( 'field' => 'attending-3', 'compare' => 'is', 'value' => __( 'Accepts with pleasure', 'custom-contact-forms' ) ) ),
+						'conditional_type' => 'show',
+					),
+					array(
+						'type'        => 'single-line-text',
+						'slug'        => 'song-8',
+						'label'       => __( 'A song that will get you dancing', 'custom-contact-forms' ),
+						'conditionals'     => array( array( 'field' => 'attending-3', 'compare' => 'is', 'value' => __( 'Accepts with pleasure', 'custom-contact-forms' ) ) ),
+						'conditional_type' => 'show',
+					),
+					array(
+						'type'        => 'paragraph-text',
+						'slug'        => 'message-9',
+						'label'       => __( 'A message for the couple', 'custom-contact-forms' ),
+					),
+				),
+			),
+
 			'feedback' => array(
 				'title'       => __( 'Feedback Survey', 'custom-contact-forms' ),
 				'description' => __( 'We value your feedback.', 'custom-contact-forms' ),
@@ -543,6 +632,10 @@ class CCF_Form_Templates {
 			'event'      => array(
 				'color' => '#d8602f',
 				'svg'   => '<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2" stroke="#fff" stroke-width="1.8"/><path d="M3.5 9.5h17M8 3.5v3M16 3.5v3" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><rect x="6.8" y="12.2" width="3.6" height="3.4" rx="0.6" fill="#fff"/></svg>',
+			),
+			'wedding-rsvp' => array(
+				'color' => '#c2416b',
+				'svg'   => '<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><circle cx="9" cy="14" r="5" stroke="#fff" stroke-width="1.8"/><circle cx="15" cy="14" r="5" stroke="#fff" stroke-width="1.8"/><path d="M10.5 4.5l1.5-1.5 1.5 1.5-1.5 1.8z" fill="#fff"/></svg>',
 			),
 			'feedback'   => array(
 				'color' => '#c2820e',

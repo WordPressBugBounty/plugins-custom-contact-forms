@@ -88,6 +88,33 @@ class CCF_Dashboard_Widget {
 			esc_html__( 'Custom Contact Forms', 'custom-contact-forms' ),
 			array( $this, 'render_widget' )
 		);
+
+		// While missed leads are waiting, list this widget first (7.23.0).
+		// This only changes the default order: a user who has dragged their
+		// widgets into their own order keeps it.
+		if ( $this->leads_waiting() ) {
+			global $wp_meta_boxes;
+
+			if ( isset( $wp_meta_boxes['dashboard']['normal']['core']['ccf_dashboard_widget'] ) ) {
+				$ours = array( 'ccf_dashboard_widget' => $wp_meta_boxes['dashboard']['normal']['core']['ccf_dashboard_widget'] );
+				unset( $wp_meta_boxes['dashboard']['normal']['core']['ccf_dashboard_widget'] );
+				$wp_meta_boxes['dashboard']['normal']['core'] = $ours + $wp_meta_boxes['dashboard']['normal']['core']; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+			}
+		}
+	}
+
+	/**
+	 * Number of missed leads waiting, for users who manage the site.
+	 *
+	 * @since 7.23.0
+	 * @return int
+	 */
+	private function leads_waiting() {
+		if ( ! class_exists( 'CCF_Leads' ) || ! CCF_Leads::ready() || ! current_user_can( 'manage_options' ) ) {
+			return 0;
+		}
+
+		return (int) CCF_Leads::open_count();
 	}
 
 	/**
@@ -181,10 +208,18 @@ class CCF_Dashboard_Widget {
 				#ccf-dash-widget .ccf-dw-pro a{color:#8659d6;font-weight:600;text-decoration:none}
 				#ccf-dash-widget .ccf-dw-pro a:hover{text-decoration:underline}
 				#ccf-dash-widget select{font-size:12.5px}
-				#ccf-dash-widget .ccf-dw-leads{margin-top:12px;padding:10px 12px;border:1px solid #f5d9a8;border-radius:6px;background:#fcf9e8;font-size:13px;color:#1d2327;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-				#ccf-dash-widget .ccf-dw-leads a{font-weight:600;text-decoration:none}
-				#ccf-dash-widget .ccf-dw-leads a.ccf-dw-leads-cta{color:#8659d6}
-				#ccf-dash-widget .ccf-dw-leads a:hover{text-decoration:underline}
+				#ccf-dash-widget .ccf-dw-leads{margin:0 0 14px;padding:14px 16px;border:1px solid #dcdcde;border-left:4px solid #2271b1;border-radius:6px;background:#fff;color:#1d2327}
+				#ccf-dash-widget .ccf-dw-leads.has-hot{border-left-color:#d63638}
+				#ccf-dash-widget .ccf-dw-leads p{margin:0}
+				#ccf-dash-widget .ccf-dw-leads-title{font-size:13px;font-weight:600}
+				#ccf-dash-widget .ccf-dw-badge{display:inline-block;margin-left:4px;padding:1px 6px;border-radius:999px;background:#fcf0e3;color:#8a4d00;font-size:11px;font-weight:600;vertical-align:1px}
+				#ccf-dash-widget .ccf-dw-badge.is-hot{margin:0 4px 0 0;background:#fcf0e1;color:#9a3412}
+				#ccf-dash-widget .ccf-dw-leads-num{margin:2px 0 0 !important;font-size:30px;font-weight:700;line-height:1.15}
+				#ccf-dash-widget .ccf-dw-leads-label{font-size:13px;color:#50575e}
+				#ccf-dash-widget .ccf-dw-leads-latest{margin-top:6px !important;font-size:13px;font-weight:600}
+				#ccf-dash-widget .ccf-dw-leads-hot{margin-top:6px !important;font-size:12.5px;color:#50575e}
+				#ccf-dash-widget .ccf-dw-leads-recovered{margin-top:6px !important;font-size:12.5px;color:#00733a;font-weight:600}
+				#ccf-dash-widget .ccf-dw-leads-cta{display:block;margin-top:12px;text-align:center}
 				#ccf-dash-widget .ccf-dw-promo{position:relative;background:linear-gradient(135deg,#f6f1ff 0%,#efe6ff 100%);border:1px solid #d9c8f5;border-radius:6px;padding:16px 34px 16px 16px;margin-bottom:14px;text-align:center}
 				#ccf-dash-widget .ccf-dw-promo h3{margin:0 0 6px;font-size:14px;color:#1d2327}
 				#ccf-dash-widget .ccf-dw-promo p{margin:0 0 12px;font-size:12.5px;color:#50575e;line-height:1.5}
@@ -209,10 +244,9 @@ class CCF_Dashboard_Widget {
 					<option value="all" <?php selected( $period, 'all' ); ?>><?php esc_html_e( 'All time', 'custom-contact-forms' ); ?></option>
 				</select>
 			</div>
-			<?php echo $this->get_promo_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts. ?>
-			<div id="ccf-dw-body"><?php echo $initial['body']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts. ?></div>
 			<?php $leads_row = $this->get_leads_row_html(); ?>
-			<?php echo $leads_row; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts. ?>
+			<?php echo '' !== $leads_row ? $leads_row : $this->get_promo_html(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts. ?>
+			<div id="ccf-dw-body"><?php echo $initial['body']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts. ?></div>
 			<?php echo '' === $leads_row || defined( 'CCFP_VERSION' ) ? $this->get_pro_row_html() : ''; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts. ?>
 			<?php if ( $this->blog_enabled() ) : ?>
 				<div class="ccf-dw-blog" id="ccf-dw-blog" hidden></div>
@@ -427,40 +461,61 @@ class CCF_Dashboard_Widget {
 	}
 
 	/**
-	 * Missed leads line (7.22.1): how many are saved, with a link to unlock
-	 * them (free) or to the list (Pro). Empty when there are none.
+	 * Missed leads card at the top of the widget (7.23.0; a one-line row in
+	 * 7.22.1): how many are waiting and how many are hot, with a button to
+	 * unlock them (free) or to the list (Pro). Empty when there are none.
 	 *
 	 * @return string
 	 */
 	private function get_leads_row_html() {
-		if ( ! class_exists( 'CCF_Leads' ) || ! CCF_Leads::ready() || ! current_user_can( 'manage_options' ) ) {
-			return '';
-		}
-
-		$count = CCF_Leads::open_count();
+		$count = $this->leads_waiting();
 
 		if ( ! $count ) {
 			return '';
 		}
 
-		if ( defined( 'CCFP_VERSION' ) && class_exists( 'CCFP_Leads' ) ) {
-			return sprintf(
-				'<div class="ccf-dw-leads"><span>%s</span> <a href="%s">%s</a></div>',
-				/* translators: %s: number of leads */
-				esc_html( sprintf( _n( '%s missed lead waiting for a follow-up', '%s missed leads waiting for a follow-up', $count, 'custom-contact-forms' ), number_format_i18n( $count ) ) ),
-				esc_url( CCF_Leads_Page::url() ),
-				esc_html__( 'View &rarr;', 'custom-contact-forms' )
-			);
+		$pro  = defined( 'CCFP_VERSION' ) && class_exists( 'CCFP_Leads' );
+		$hot  = 0;
+		$open = CCF_Leads::query( array( 'status' => 'open', 'per_page' => 200 ) );
+
+		foreach ( (array) $open['rows'] as $lead ) {
+			if ( CCF_Leads::is_hot( $lead ) ) {
+				++$hot;
+			}
 		}
 
-		return sprintf(
-			'<div class="ccf-dw-leads"><a href="%s">%s</a> <a class="ccf-dw-leads-cta" href="%s" target="_blank" rel="noopener">%s</a></div>',
-			esc_url( CCF_Leads_Page::url() ),
-			/* translators: %s: number of leads */
-			esc_html( sprintf( _n( '%s missed lead saved', '%s missed leads saved', $count, 'custom-contact-forms' ), number_format_i18n( $count ) ) ),
-			esc_url( ccf_pro_url( 'dashboard-widget-leads', '/pricing/' ) ),
-			esc_html__( 'See who they are with Pro &rarr;', 'custom-contact-forms' )
-		);
+		$html  = '<div class="ccf-dw-leads' . ( $hot ? ' has-hot' : '' ) . '">';
+		$html .= '<p class="ccf-dw-leads-title">' . esc_html__( 'Missed leads', 'custom-contact-forms' );
+		$html .= $pro ? '' : ' <span class="ccf-dw-badge">' . esc_html__( 'Pro', 'custom-contact-forms' ) . '</span>';
+		$html .= '</p>';
+		$html .= '<p class="ccf-dw-leads-num">' . esc_html( number_format_i18n( $count ) ) . '</p>';
+		$html .= '<p class="ccf-dw-leads-label">' . esc_html( _n( 'potential customer typed their email or phone number and left without sending', 'potential customers typed their email or phone number and left without sending', $count, 'custom-contact-forms' ) ) . '</p>';
+
+		$latest = CCF_Leads::latest_line();
+
+		if ( '' !== $latest ) {
+			$html .= '<p class="ccf-dw-leads-latest">' . esc_html( $latest ) . '</p>';
+		}
+
+		if ( $hot ) {
+			$html .= '<p class="ccf-dw-leads-hot"><span class="ccf-dw-badge is-hot">' . esc_html__( 'Hot', 'custom-contact-forms' ) . '</span>';
+			/* translators: %s: number of hot leads */
+			$html .= esc_html( sprintf( _n( '%s left both an email and a phone number, or filled in most of the form.', '%s left both an email and a phone number, or filled in most of the form.', $hot, 'custom-contact-forms' ), number_format_i18n( $hot ) ) ) . '</p>';
+		}
+
+		$recovered = $pro ? CCF_Leads::recovered_text() : '';
+
+		if ( '' !== $recovered ) {
+			$html .= '<p class="ccf-dw-leads-recovered">' . esc_html( $recovered ) . '</p>';
+		}
+
+		if ( $pro ) {
+			$html .= '<a class="button button-primary ccf-dw-leads-cta" href="' . esc_url( CCF_Leads_Page::url() ) . '">' . esc_html__( 'View missed leads', 'custom-contact-forms' ) . '</a>';
+		} else {
+			$html .= '<a class="button button-primary ccf-dw-leads-cta" href="' . esc_url( ccf_pro_url( 'dashboard-widget-leads', '/pricing/' ) ) . '" target="_blank" rel="noopener">' . esc_html__( "See who you're missing with Pro", 'custom-contact-forms' ) . '</a>';
+		}
+
+		return $html . '</div>';
 	}
 
 	/**

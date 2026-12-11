@@ -442,14 +442,27 @@
 			form.textContent = lead.form;
 			chips.className = 'ccf-dash-lead-fields';
 
-			lead.fields.forEach( function( label ) {
+			// 7.23.0: chips carry a fact about the answer ("wrote 84 words")
+			// in place of the dots; older data only has the labels.
+			var items = lead.chips || lead.fields.map( function( label ) {
+				return { label: label, note: '' };
+			} );
+
+			items.forEach( function( item ) {
 				var chip = document.createElement( 'span' );
 				var dots = document.createElement( 'span' );
 				chip.className = 'ccf-dash-lead-field';
-				chip.textContent = label + ' ';
-				dots.className = 'ccf-dash-lead-dots';
-				dots.setAttribute( 'aria-hidden', 'true' );
-				dots.textContent = '\u2022\u2022\u2022\u2022\u2022';
+				chip.textContent = item.label + ' ';
+
+				if ( item.note ) {
+					dots.className = 'ccf-dash-lead-note';
+					dots.textContent = item.note;
+				} else {
+					dots.className = 'ccf-dash-lead-dots';
+					dots.setAttribute( 'aria-hidden', 'true' );
+					dots.textContent = '\u2022\u2022\u2022\u2022\u2022';
+				}
+
 				chip.appendChild( dots );
 				chips.appendChild( chip );
 			} );
