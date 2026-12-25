@@ -3,8 +3,8 @@ Contributors: outlawgt, tlovett1
 Donate link: https://customformspro.com/
 Tags: contact form, form builder, custom form, spam protection, turnstile
 Requires at least: 5.0
-Tested up to: 7.1
-Stable tag: 7.23.0
+Tested up to: 7.2
+Stable tag: 7.23.1
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
@@ -292,6 +292,12 @@ The Custom Contact Forms widget on the WordPress Dashboard and the Forms Dashboa
 * [Privacy Policy](https://customformspro.com/privacy-policy/)
 
 == Changelog ==
+
+= 7.23.1 =
+* Security: Files sent through a File Upload field could be listed and opened by people who weren't logged in. New uploads are now stored in a private folder, left out of the public media list, and open only for users who can view the form's entries. Files uploaded before this update are moved there automatically in the background.
+* Security: The IDs and dates of form entries, and the titles of forms, are no longer listed in the public REST API. What people typed was not shown there.
+* Note: Links to uploaded files in notification emails now ask you to log in first. Files attached to the email still open as before.
+* Note: File links sent to webhooks and Zapier work without logging in for 7 days, so your other apps can fetch the file.
 
 = 7.23.0 =
 * New: Missed leads now show at the top of Forms > Dashboard and in the Custom Contact Forms widget on the WordPress Dashboard: how many people typed their email or phone number and left, who the latest one was ("Ryan tried to reach out 20 minutes ago") and how many are Hot. While missed leads are waiting, the widget moves to the top of the WordPress Dashboard, unless you have arranged your widgets yourself.

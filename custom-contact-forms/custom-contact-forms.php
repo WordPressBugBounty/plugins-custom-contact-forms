@@ -4,7 +4,7 @@
  * Plugin URI: https://customformspro.com/
  * Description: Build custom forms with a drag-and-drop builder. Saved entries, a forms dashboard, signatures, Mailchimp, webhooks, and modern spam protection.
  * Author: Dmitry Alexander
- * Version: 7.23.0
+ * Version: 7.23.1
  * Text Domain: custom-contact-forms
  * Domain Path: /languages
  * Author URI: https://oiopublisher.com/
@@ -23,7 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'CCF_VERSION', '7.23.0' );
+define( 'CCF_VERSION', '7.23.1' );
 define( 'CCF_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'CCF_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 
@@ -37,6 +37,7 @@ require_once CCF_PLUGIN_DIR . 'classes/class-ccf-choice-cpt.php';
 require_once CCF_PLUGIN_DIR . 'classes/class-ccf-form-manager.php';
 require_once CCF_PLUGIN_DIR . 'classes/class-ccf-field-renderer.php';
 require_once CCF_PLUGIN_DIR . 'classes/class-ccf-form-renderer.php';
+require_once CCF_PLUGIN_DIR . 'classes/class-ccf-private-files.php';
 require_once CCF_PLUGIN_DIR . 'classes/class-ccf-form-handler.php';
 require_once CCF_PLUGIN_DIR . 'classes/class-ccf-upgrader.php';
 require_once CCF_PLUGIN_DIR . 'classes/class-ccf-widget.php';
@@ -122,6 +123,7 @@ CCF_Login_Form::factory();
 CCF_Form_Settings_Extras::factory();
 CCF_Form_Renderer::factory();
 CCF_Field_Renderer::factory();
+CCF_Private_Files::factory();
 CCF_Form_Handler::factory();
 CCF_Upgrader::factory();
 CCF_Export::factory();

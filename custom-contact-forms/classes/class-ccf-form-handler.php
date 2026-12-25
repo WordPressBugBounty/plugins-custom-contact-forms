@@ -108,7 +108,10 @@ class CCF_Form_Handler {
 
 		$slug = get_post_meta( $field_id, 'ccf_field_slug', true );
 
+		// Kept out of the public media library (7.23.1).
+		CCF_Private_Files::factory()->begin( $field_id );
 		$file_id = media_handle_upload( 'ccf_field_' . sanitize_key( $slug ), 0 );
+		CCF_Private_Files::factory()->end();
 
 		if ( is_wp_error( $file_id ) ) {
 			return 0;
@@ -119,7 +122,7 @@ class CCF_Form_Handler {
 		return array(
 			'id' => $file_id,
 			'url' => $url,
-			'file_name' => basename( $url ),
+			'file_name' => wp_basename( (string) get_attached_file( $file_id ) ),
 		);
 	}
 

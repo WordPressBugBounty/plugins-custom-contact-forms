@@ -161,6 +161,11 @@ class CCF_Webhooks {
 	 */
 	private function public_value( $value, $type ) {
 		if ( 'file' === $type && is_array( $value ) ) {
+			// A timed link, so the connected service can fetch the file.
+			if ( ! empty( $value['id'] ) && CCF_Private_Files::is_private( (int) $value['id'] ) ) {
+				return esc_url_raw( CCF_Private_Files::signed_url( (int) $value['id'] ) );
+			}
+
 			return isset( $value['url'] ) ? esc_url_raw( $value['url'] ) : '';
 		}
 
